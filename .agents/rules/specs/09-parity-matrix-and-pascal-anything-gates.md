@@ -28,6 +28,20 @@ alwaysApply: false
 | `crates/rune-staging/src/buffer.rs` | `pascal/luni_staging_buffer_pas` | `src/gpu/luni_staging.pas` | `replace` | **PASS (9/9)** | `true` |
 | `crates/rune-edit/src/history.rs` | `pascal/luni_edit_pas` | `src/edit/luni_edit.pas` | `replace` | **PASS (4/4)** | `true` |
 | `crates/rune-motion/src/gesture.rs` | `pascal/luni_motion_gesture_pas` | `src/motion/luni_motion_gesture.pas` | `replace` | **PASS (8/8)** | `true` |
+| `crates/rune-core/src/shape/triangulate.rs` | `pascal/luni_core_shape_pas` | `src/core/luni_core_shape.pas` | `replace` | **PASS (8/8)** | `true` |
+
+## Métricas de cobertura (comparativo Rune vs Luni, 2026-12-03)
+
+| Métrica | Rune (`anomalyco/rune`) | Luni (este repositório) |
+|---:|---|---|
+| Crates no workspace | 26 | — (1 pacote `src/` integrado) |
+| Arquivos `.rs` | ~3 357 | 0 (port Pascal) |
+| Units Pascal em `src/` | — | 25 (≈8 233 LOC) |
+| Pontes `pascal-anything` com **GATE PASS** | — | **11** |
+| Casos comportamentais em `cases.jsonl` (soma) | ordem de **milhares** (testes de integração só em `rune/tests/integration/`: 124 módulos) | **197** casos gravados/replay |
+| Definição de “port concluído” | testes Rust + CI upstream | `pascal-anything gate` por unit (espelho de [pascal-anything](https://github.com/alvesbeto/pascal-anything) / cultura rust-anything) |
+
+Paridade **total** ainda não existe: o upstream é ~1 M+ LOC; o Luni entrega um **núcleo vertical F0–F2 parcial** com prova comportamental só nas 11 units da tabela acima. O restante está **PART** (compila e cobre demos) ou **SPEC** (mapeado no SDD, sem ponte).
 
 ## Matriz Geral por Crate do Rune
 
@@ -39,7 +53,7 @@ alwaysApply: false
 | `rune-image` | `src/image/` | **PART** | `ImageRect`, `ScaledDimensions`, `DownsampleRgbaLinear`, `TShelves`, `TLuniImageAtlas`, codecs PNG/JPEG/BMP e exportação PNG |
 | `rune-text` | `src/text/` | **PART** | `MeasureTextLines`, `TLuniTextSystem` com Fontconfig + FreeType (`libfreetype.so.6`), atlas R8 em `TShelves`, fallback 8×8 |
 | `rune-ref` | `src/render/luni_ref.pas` | **PART** | SDF rounded rects, borders, glifos R8 FreeType + fallback, `lkImage` bilinear/nearest, saída PNG e PPM |
-| `rune` (`el`, `runtime`, `tooling`) | `src/runtime/`, `src/tooling/`, `src/luni.pas` | **PART** | `TEl` (`Box`, `Text`, `Pixels`, `ClipContent`, `ScrollY`), `TLuniRuntime` (`Measure -> Apply -> StepMotion -> Build`, `PointerWheel`), `--tree`, `--snap <png\|ppm>`, `--tap`, `--scene` |
+| `rune` (`el`, `runtime`, `tooling`) | `src/runtime/`, `src/tooling/`, `src/luni.pas` | **PART** | `TEl` + `TLuniTx`/`TLuniDrag`: `OnPressTx`, `OnKeyTx` (consume), `OnDrag` (Down/Move/Up + `Data`), `OnFocusChange`; `TLuniRuntime` (`Measure -> Apply -> StepMotion -> Build`, captura de ponteiro, `Pressing`); `--tree`, `--snap`, `--tap`, `--scene` — **sem ponte `pascal-anything` ainda** (coberto por `tests/test_luni.lpr`) |
 | `rune-staging` / `rune-gpu` | `src/gpu/luni_staging.pas`, `luni_gpu_gl.pas` | **PART** | `PaddedRowBytes` (256B), `NextCapPow2`, `TLuniGlUberRenderer` (OpenGL 3.3 Core: `lkRect`, `lkShadow`, `lkGradient`, `lkGlyph` R8, `lkImage` RGBA8) |
 | `rune` (`window`, `platform`) | `src/platform/luni_window_x11.pas` | **PART** | Janela nativa X11 + GLX sem LCL (`MotionNotify`, `ButtonPress`/`Release` incl. wheel `Button4`/`Button5`, `XLookupString` `KeyPress`, `ConfigureNotify`, `--window-frames`) |
 | `rune-edit` | `src/edit/luni_edit.pas` | **PART** | `TLuniTextEdit` UTF-8, seleção, cursor, undo/redo (128 passos) |

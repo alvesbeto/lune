@@ -14,7 +14,7 @@ uses
   SysUtils, Classes, Math,
   luni_core_color, luni_core_tok, luni_motion_spring, luni_motion_store,
   luni_taffy, luni_image_place, luni_image, luni_text_layout, luni_text,
-  luni_render_types, luni_ref, luni_el;
+  luni_render_types, luni_ref, luni_el, luni_tx;
 
 type
   TLuniEnv = record
@@ -78,7 +78,15 @@ type
     TrackFill: TColorTrack;
     OnPressProc: TLuniPressProc;
     OnPressMethod: TLuniPressMethod;
+    OnPressTxProc: TLuniPressTxProc;
+    OnPressTxMethod: TLuniPressTxMethod;
     OnKeyProc: TLuniKeyProc;
+    OnKeyTxProc: TLuniKeyTxProc;
+    OnKeyTxMethod: TLuniKeyTxMethod;
+    OnDragProc: TLuniDragProc;
+    OnDragMethod: TLuniDragMethod;
+    OnFocusChangeProc: TLuniFocusChangeProc;
+    OnFocusChangeMethod: TLuniFocusChangeMethod;
     ParentIdx: Integer;
     FirstChild: Integer;
     NextSibling: Integer;
@@ -123,6 +131,15 @@ type
     FFocusedId: string;
     FActiveSpring: TSpring;
     FHasActiveSpring: Boolean;
+    FPressing: Boolean;
+    FCaptureIdx: Integer;
+    FPressX: Single;
+    FPressY: Single;
+    FPointerX: Single;
+    FPointerY: Single;
+    FDragData: Single;
+    FDragActive: Boolean;
+    FForceInstantCommit: Boolean;
 
     procedure MeasureAndApply;
     procedure FlattenNode(El: TEl; const Path: string; ParentMeasuredIdx: Integer;
@@ -137,6 +154,12 @@ type
     function HitTestInteractive(Idx: Integer; X, Y, OffX, OffY, ClipX0, ClipY0, ClipX1, ClipY1: Single;
       Mode: Integer): Integer;
     procedure CycleFocus(Reverse: Boolean);
+    function NodeInteractive(Idx: Integer): Boolean;
+    function NodeLocalRect(Idx: Integer; out NX, NY, NW, NH: Single): Boolean;
+    procedure ApplyTx(const Tx: TLuniTx);
+    procedure DispatchPress(Idx: Integer; PressX, PressY: Single);
+    procedure DispatchDrag(Idx: Integer; const Phase: TLuniDragPhase; X, Y: Single);
+    procedure NotifyFocusChange(const NewFocusId: string);
   public
     constructor Create(AState: Pointer; AViewFn: TLuniViewFn; ViewportW, ViewportH: Single; const AEnv: TLuniEnv);
     destructor Destroy; override;
@@ -170,6 +193,7 @@ type
     property ImageAtlas: TLuniImageAtlas read FImageAtlas;
     property HoveredId: string read FHoveredId;
     property FocusedId: string read FFocusedId;
+    property Pressing: Boolean read FPressing;
   end;
 
 function DefaultEnv: TLuniEnv;
@@ -223,6 +247,10 @@ begin
   FPressedIdx := -1;
   FHoveredId := '';
   FFocusedId := '';
+  FPressing := False;
+  FCaptureIdx := -1;
+  FDragActive := False;
+  FForceInstantCommit := False;
   FLayoutStore := TLuniLayoutStore.Create;
   FTextSys := TLuniTextSystem.Create;
   FImageAtlas := TLuniImageAtlas.Create;
@@ -469,7 +497,15 @@ begin
       NewNodes[I].Motion := El.MotionSpring;
       NewNodes[I].OnPressProc := El.OnPressProc;
       NewNodes[I].OnPressMethod := El.OnPressMethod;
+      NewNodes[I].OnPressTxProc := El.OnPressTxProc;
+      NewNodes[I].OnPressTxMethod := El.OnPressTxMethod;
       NewNodes[I].OnKeyProc := El.OnKeyProc;
+      NewNodes[I].OnKeyTxProc := El.OnKeyTxProc;
+      NewNodes[I].OnKeyTxMethod := El.OnKeyTxMethod;
+      NewNodes[I].OnDragProc := El.OnDragProc;
+      NewNodes[I].OnDragMethod := El.OnDragMethod;
+      NewNodes[I].OnFocusChangeProc := El.OnFocusChangeProc;
+      NewNodes[I].OnFocusChangeMethod := El.OnFocusChangeMethod;
       NewNodes[I].ParentIdx := Measured[I].ParentIdx;
       NewNodes[I].FirstChild := Measured[I].FirstChild;
       NewNodes[I].NextSibling := Measured[I].NextSibling;
@@ -489,7 +525,7 @@ begin
       else if FHasActiveSpring then EffMotion := FActiveSpring
       else EffMotion := SpringNone;
 
-      Instant := not FHasCommittedOnce;
+      Instant := (not FHasCommittedOnce) or FForceInstantCommit;
       TrackAnimateScalar(NewNodes[I].TrackX, NewNodes[I].TargetRect.X, EffMotion, FClock, Instant);
       TrackAnimateScalar(NewNodes[I].TrackY, NewNodes[I].TargetRect.Y, EffMotion, FClock, Instant);
       TrackAnimateScalar(NewNodes[I].TrackW, NewNodes[I].TargetRect.W, EffMotion, FClock, Instant);
@@ -522,6 +558,7 @@ begin
 
     FNodes := NewNodes;
     FHasCommittedOnce := True;
+    FForceInstantCommit := False;
     FNeedsCommit := False;
   finally
     RootEl.Free;
@@ -744,6 +781,140 @@ begin
   end;
 end;
 
+function TLuniRuntime.NodeInteractive(Idx: Integer): Boolean;
+begin
+  Result :=
+    Assigned(FNodes[Idx].OnPressProc) or Assigned(FNodes[Idx].OnPressMethod) or
+    Assigned(FNodes[Idx].OnPressTxProc) or Assigned(FNodes[Idx].OnPressTxMethod) or
+    Assigned(FNodes[Idx].OnDragProc) or Assigned(FNodes[Idx].OnDragMethod) or
+    FNodes[Idx].Focusable;
+end;
+
+function TLuniRuntime.NodeLocalRect(Idx: Integer; out NX, NY, NW, NH: Single): Boolean;
+var
+  Vel, X, Y: Single;
+  Cur, Parent: Integer;
+begin
+  if (Idx < 0) or (Idx > High(FNodes)) then Exit(False);
+  X := 0.0;
+  Y := 0.0;
+  Cur := Idx;
+  while Cur >= 0 do
+  begin
+    X := X + TrackSampleScalar(FNodes[Cur].TrackX, FClock, Vel);
+    Y := Y + TrackSampleScalar(FNodes[Cur].TrackY, FClock, Vel);
+    Parent := FNodes[Cur].ParentIdx;
+    if (Parent >= 0) and FNodes[Parent].ScrollY then
+      Y := Y - CurrentScrollY(FNodes[Parent].StableId);
+    Cur := Parent;
+  end;
+  NX := X;
+  NY := Y;
+  NW := TrackSampleScalar(FNodes[Idx].TrackW, FClock, Vel);
+  NH := TrackSampleScalar(FNodes[Idx].TrackH, FClock, Vel);
+  Result := True;
+end;
+
+procedure TLuniRuntime.ApplyTx(const Tx: TLuniTx);
+begin
+  if Tx.HasMotionSpring then
+  begin
+    FActiveSpring := Tx.MotionSpring;
+    FHasActiveSpring := True;
+  end;
+  if TxSnaps(Tx) then
+    FForceInstantCommit := True;
+  if not Tx.LiveOnly then
+    FNeedsCommit := True;
+end;
+
+procedure TLuniRuntime.DispatchPress(Idx: Integer; PressX, PressY: Single);
+var
+  Tx: TLuniTx;
+begin
+  if (Idx < 0) or (Idx > High(FNodes)) then Exit;
+  TxReset(Tx, PressX, PressY, pbPrimary);
+  if Assigned(FNodes[Idx].OnPressTxProc) then
+  begin
+    FNodes[Idx].OnPressTxProc(FState, Tx);
+    ApplyTx(Tx);
+    Exit;
+  end;
+  if Assigned(FNodes[Idx].OnPressTxMethod) then
+  begin
+    FNodes[Idx].OnPressTxMethod(FState, Tx);
+    ApplyTx(Tx);
+    Exit;
+  end;
+  if Assigned(FNodes[Idx].OnPressProc) then
+  begin
+    FNodes[Idx].OnPressProc(FState);
+    FNeedsCommit := True;
+  end
+  else if Assigned(FNodes[Idx].OnPressMethod) then
+  begin
+    FNodes[Idx].OnPressMethod(FState);
+    FNeedsCommit := True;
+  end;
+end;
+
+procedure TLuniRuntime.DispatchDrag(Idx: Integer; const Phase: TLuniDragPhase; X, Y: Single);
+var
+  Drag: TLuniDrag;
+  Tx: TLuniTx;
+  NX, NY, NW, NH: Single;
+begin
+  if (Idx < 0) or (Idx > High(FNodes)) then Exit;
+  if not Assigned(FNodes[Idx].OnDragProc) and not Assigned(FNodes[Idx].OnDragMethod) then Exit;
+  if not NodeLocalRect(Idx, NX, NY, NW, NH) then Exit;
+
+  Drag.Phase := Phase;
+  Drag.X := X - NX;
+  Drag.Y := Y - NY;
+  Drag.W := NW;
+  Drag.H := NH;
+  Drag.StartX := FPressX - NX;
+  Drag.StartY := FPressY - NY;
+  Drag.Dx := X - FPressX;
+  Drag.Dy := Y - FPressY;
+  Drag.Data := FDragData;
+  Drag.Cancelled := False;
+
+  TxReset(Tx, FPressX, FPressY, pbPrimary);
+
+  if Assigned(FNodes[Idx].OnDragProc) then
+    FNodes[Idx].OnDragProc(FState, Drag, Tx)
+  else
+    FNodes[Idx].OnDragMethod(FState, Drag, Tx);
+
+  FDragData := Drag.Data;
+  ApplyTx(Tx);
+end;
+
+procedure TLuniRuntime.NotifyFocusChange(const NewFocusId: string);
+var
+  I: Integer;
+  Tx: TLuniTx;
+  WasFocused: Boolean;
+begin
+  for I := 0 to High(FNodes) do
+  begin
+    if not Assigned(FNodes[I].OnFocusChangeProc) and
+       not Assigned(FNodes[I].OnFocusChangeMethod) then
+      Continue;
+    WasFocused := FNodes[I].StableId = FFocusedId;
+    if WasFocused or (FNodes[I].StableId = NewFocusId) then
+    begin
+      TxReset(Tx, FPointerX, FPointerY, pbPrimary);
+      if Assigned(FNodes[I].OnFocusChangeProc) then
+        FNodes[I].OnFocusChangeProc(FState, FNodes[I].StableId = NewFocusId, Tx)
+      else
+        FNodes[I].OnFocusChangeMethod(FState, FNodes[I].StableId = NewFocusId, Tx);
+      ApplyTx(Tx);
+    end;
+  end;
+end;
+
 function TLuniRuntime.HitTestInteractive(Idx: Integer; X, Y, OffX, OffY,
   ClipX0, ClipY0, ClipX1, ClipY1: Single; Mode: Integer): Integer;
 var
@@ -787,9 +958,9 @@ begin
   begin
     case Mode of
       HIT_PRESS:
-        Matches := Assigned(FNodes[Idx].OnPressProc) or Assigned(FNodes[Idx].OnPressMethod) or FNodes[Idx].Focusable;
+        Matches := NodeInteractive(Idx);
       HIT_HOVER:
-        Matches := Assigned(FNodes[Idx].OnPressProc) or Assigned(FNodes[Idx].OnPressMethod) or FNodes[Idx].Focusable or FNodes[Idx].HasHoverFill;
+        Matches := NodeInteractive(Idx) or FNodes[Idx].HasHoverFill;
       HIT_SCROLL:
         Matches := FNodes[Idx].ScrollY;
     else
@@ -806,6 +977,15 @@ var
   NewHover: string;
 begin
   if Length(FNodes) = 0 then Exit;
+  FPointerX := X;
+  FPointerY := Y;
+  if FPressing and (FCaptureIdx >= 0) and
+     (Assigned(FNodes[FCaptureIdx].OnDragProc) or Assigned(FNodes[FCaptureIdx].OnDragMethod)) then
+  begin
+    FDragActive := True;
+    DispatchDrag(FCaptureIdx, dpMove, X, Y);
+    Exit;
+  end;
   HitIdx := HitTestInteractive(0, X, Y, 0.0, 0.0, 0.0, 0.0, FViewportW, FViewportH, HIT_HOVER);
   if HitIdx >= 0 then NewHover := FNodes[HitIdx].StableId else NewHover := '';
   if NewHover <> FHoveredId then
@@ -816,16 +996,49 @@ begin
 end;
 
 procedure TLuniRuntime.PointerDown(X, Y: Single);
+var
+  HitIdx: Integer;
+  NewFocusId: string;
 begin
-  if Length(FNodes) = 0 then begin FPressedIdx := -1; Exit; end;
-  FPressedIdx := HitTestInteractive(0, X, Y, 0.0, 0.0, 0.0, 0.0, FViewportW, FViewportH, HIT_PRESS);
-  if (FPressedIdx >= 0) and FNodes[FPressedIdx].Focusable then
+  if Length(FNodes) = 0 then
   begin
-    if FFocusedId <> FNodes[FPressedIdx].StableId then
-    begin
-      FFocusedId := FNodes[FPressedIdx].StableId;
-      FNeedsCommit := True;
-    end;
+    FPressedIdx := -1;
+    FCaptureIdx := -1;
+    Exit;
+  end;
+  FPointerX := X;
+  FPointerY := Y;
+  FPressX := X;
+  FPressY := Y;
+  FDragData := 0.0;
+  HitIdx := HitTestInteractive(0, X, Y, 0.0, 0.0, 0.0, 0.0, FViewportW, FViewportH, HIT_PRESS);
+  FPressedIdx := HitIdx;
+  FCaptureIdx := HitIdx;
+  FPressing := True;
+  FDragActive := False;
+
+  NewFocusId := FFocusedId;
+  if HitIdx >= 0 then
+  begin
+    if FNodes[HitIdx].Focusable then
+      NewFocusId := FNodes[HitIdx].StableId
+    else if not (Assigned(FNodes[HitIdx].OnDragProc) or Assigned(FNodes[HitIdx].OnDragMethod)) then
+      NewFocusId := '';
+  end
+  else
+    NewFocusId := '';
+
+  if NewFocusId <> FFocusedId then
+  begin
+    NotifyFocusChange(NewFocusId);
+    FFocusedId := NewFocusId;
+    FNeedsCommit := True;
+  end;
+
+  if HitIdx >= 0 then
+  begin
+    if Assigned(FNodes[HitIdx].OnDragProc) or Assigned(FNodes[HitIdx].OnDragMethod) then
+      DispatchDrag(HitIdx, dpDown, X, Y);
   end;
 end;
 
@@ -834,21 +1047,27 @@ var
   HitIdx: Integer;
 begin
   if Length(FNodes) = 0 then Exit;
-  HitIdx := HitTestInteractive(0, X, Y, 0.0, 0.0, 0.0, 0.0, FViewportW, FViewportH, HIT_PRESS);
-  if (FPressedIdx >= 0) and (HitIdx = FPressedIdx) then
+  FPointerX := X;
+  FPointerY := Y;
+  if not FPressing then Exit;
+
+  if FDragActive or
+     ((FCaptureIdx >= 0) and
+      (Assigned(FNodes[FCaptureIdx].OnDragProc) or Assigned(FNodes[FCaptureIdx].OnDragMethod))) then
   begin
-    if Assigned(FNodes[HitIdx].OnPressProc) then
-    begin
-      FNodes[HitIdx].OnPressProc(FState);
-      FNeedsCommit := True;
-    end
-    else if Assigned(FNodes[HitIdx].OnPressMethod) then
-    begin
-      FNodes[HitIdx].OnPressMethod(FState);
-      FNeedsCommit := True;
-    end;
+    DispatchDrag(FCaptureIdx, dpUp, X, Y);
+  end
+  else
+  begin
+    HitIdx := HitTestInteractive(0, X, Y, 0.0, 0.0, 0.0, 0.0, FViewportW, FViewportH, HIT_PRESS);
+    if (FCaptureIdx >= 0) and (HitIdx = FCaptureIdx) then
+      DispatchPress(FCaptureIdx, FPressX, FPressY);
   end;
+
+  FPressing := False;
+  FDragActive := False;
   FPressedIdx := -1;
+  FCaptureIdx := -1;
 end;
 
 procedure TLuniRuntime.PointerWheel(X, Y, DeltaX, DeltaY: Single);
@@ -900,6 +1119,7 @@ end;
 function TLuniRuntime.KeyDown(const Ev: TLuniKeyEvent): Boolean;
 var
   Idx: Integer;
+  Tx: TLuniTx;
 begin
   Result := False;
   if Ev.Code = lkTab then
@@ -913,24 +1133,36 @@ begin
     Idx := FindRetainedById(FFocusedId);
   if Idx >= 0 then
   begin
+    if Assigned(FNodes[Idx].OnKeyTxProc) then
+    begin
+      TxReset(Tx, FPointerX, FPointerY, pbPrimary);
+      if FNodes[Idx].OnKeyTxProc(FState, Ev, Tx) then
+      begin
+        ApplyTx(Tx);
+        Exit(True);
+      end;
+    end;
+    if Assigned(FNodes[Idx].OnKeyTxMethod) then
+    begin
+      TxReset(Tx, FPointerX, FPointerY, pbPrimary);
+      if FNodes[Idx].OnKeyTxMethod(FState, Ev, Tx) then
+      begin
+        ApplyTx(Tx);
+        Exit(True);
+      end;
+    end;
     if Assigned(FNodes[Idx].OnKeyProc) then
     begin
       FNodes[Idx].OnKeyProc(FState, Ev);
       FNeedsCommit := True;
       Exit(True);
     end;
-    if (Ev.Code in [lkSpace, lkReturn]) then
+    if Ev.Code in [lkSpace, lkReturn] then
     begin
-      if Assigned(FNodes[Idx].OnPressProc) then
+      if Assigned(FNodes[Idx].OnPressProc) or Assigned(FNodes[Idx].OnPressMethod) or
+         Assigned(FNodes[Idx].OnPressTxProc) or Assigned(FNodes[Idx].OnPressTxMethod) then
       begin
-        FNodes[Idx].OnPressProc(FState);
-        FNeedsCommit := True;
-        Exit(True);
-      end
-      else if Assigned(FNodes[Idx].OnPressMethod) then
-      begin
-        FNodes[Idx].OnPressMethod(FState);
-        FNeedsCommit := True;
+        DispatchPress(Idx, FPointerX, FPointerY);
         Exit(True);
       end;
     end;

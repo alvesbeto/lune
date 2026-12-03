@@ -27,6 +27,7 @@ uses
   luni_staging,
   luni_gpu_gl,
   luni_window_x11,
+  luni_tx,
   luni_el,
   luni_runtime,
   luni_kit,
@@ -45,6 +46,13 @@ type
   TLuniTextEdit = luni_edit.TLuniTextEdit;
   TLuniKeyCode = luni_el.TLuniKeyCode;
   TLuniKeyEvent = luni_el.TLuniKeyEvent;
+  TLuniTx = luni_tx.TLuniTx;
+  TLuniDrag = luni_tx.TLuniDrag;
+  TLuniDragPhase = luni_tx.TLuniDragPhase;
+  TLuniPointerButton = luni_tx.TLuniPointerButton;
+  TLuniPressTxProc = luni_el.TLuniPressTxProc;
+  TLuniKeyTxProc = luni_el.TLuniKeyTxProc;
+  TLuniDragProc = luni_el.TLuniDragProc;
   TKitVariant = luni_kit.TKitVariant;
   TEl = luni_el.TEl;
   TLuniEnv = luni_runtime.TLuniEnv;

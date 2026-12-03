@@ -11,7 +11,7 @@ interface
 uses
   SysUtils, Classes,
   luni_core_color, luni_core_tok, luni_motion_spring, luni_taffy,
-  luni_image_place, luni_image;
+  luni_image_place, luni_image, luni_tx;
 
 type
   TLuniKeyCode = (
@@ -39,7 +39,15 @@ type
 
   TLuniPressProc = procedure(State: Pointer);
   TLuniPressMethod = procedure(State: Pointer) of object;
+  TLuniPressTxProc = procedure(State: Pointer; var Tx: TLuniTx);
+  TLuniPressTxMethod = procedure(State: Pointer; var Tx: TLuniTx) of object;
   TLuniKeyProc = procedure(State: Pointer; const Ev: TLuniKeyEvent);
+  TLuniKeyTxProc = function(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean;
+  TLuniKeyTxMethod = function(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean of object;
+  TLuniDragProc = procedure(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+  TLuniDragMethod = procedure(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx) of object;
+  TLuniFocusChangeProc = procedure(State: Pointer; Focused: Boolean; var Tx: TLuniTx);
+  TLuniFocusChangeMethod = procedure(State: Pointer; Focused: Boolean; var Tx: TLuniTx) of object;
 
   TElKind = (ekBox, ekText, ekImage);
 
@@ -82,7 +90,15 @@ type
     FMotion: TSpring;
     FOnPressProc: TLuniPressProc;
     FOnPressMethod: TLuniPressMethod;
+    FOnPressTxProc: TLuniPressTxProc;
+    FOnPressTxMethod: TLuniPressTxMethod;
     FOnKeyProc: TLuniKeyProc;
+    FOnKeyTxProc: TLuniKeyTxProc;
+    FOnKeyTxMethod: TLuniKeyTxMethod;
+    FOnDragProc: TLuniDragProc;
+    FOnDragMethod: TLuniDragMethod;
+    FOnFocusChangeProc: TLuniFocusChangeProc;
+    FOnFocusChangeMethod: TLuniFocusChangeMethod;
     FChildren: TFPList;
   public
     constructor Create(AKind: TElKind);
@@ -125,7 +141,15 @@ type
 
     function OnPress(Handler: TLuniPressProc): TEl; overload;
     function OnPress(Handler: TLuniPressMethod): TEl; overload;
+    function OnPressTx(Handler: TLuniPressTxProc): TEl; overload;
+    function OnPressTx(Handler: TLuniPressTxMethod): TEl; overload;
     function OnKey(Handler: TLuniKeyProc): TEl;
+    function OnKeyTx(Handler: TLuniKeyTxProc): TEl; overload;
+    function OnKeyTx(Handler: TLuniKeyTxMethod): TEl; overload;
+    function OnDrag(Handler: TLuniDragProc): TEl; overload;
+    function OnDrag(Handler: TLuniDragMethod): TEl; overload;
+    function OnFocusChange(Handler: TLuniFocusChangeProc): TEl; overload;
+    function OnFocusChange(Handler: TLuniFocusChangeMethod): TEl; overload;
     function Child(C: TEl): TEl;
 
     property Kind: TElKind read FKind;
@@ -165,7 +189,15 @@ type
     property MotionSpring: TSpring read FMotion;
     property OnPressProc: TLuniPressProc read FOnPressProc;
     property OnPressMethod: TLuniPressMethod read FOnPressMethod;
+    property OnPressTxProc: TLuniPressTxProc read FOnPressTxProc;
+    property OnPressTxMethod: TLuniPressTxMethod read FOnPressTxMethod;
     property OnKeyProc: TLuniKeyProc read FOnKeyProc;
+    property OnKeyTxProc: TLuniKeyTxProc read FOnKeyTxProc;
+    property OnKeyTxMethod: TLuniKeyTxMethod read FOnKeyTxMethod;
+    property OnDragProc: TLuniDragProc read FOnDragProc;
+    property OnDragMethod: TLuniDragMethod read FOnDragMethod;
+    property OnFocusChangeProc: TLuniFocusChangeProc read FOnFocusChangeProc;
+    property OnFocusChangeMethod: TLuniFocusChangeMethod read FOnFocusChangeMethod;
     function ChildCount: Integer;
     function ChildAt(Idx: Integer): TEl;
   end;
@@ -306,7 +338,17 @@ function TEl.Filter(AFilter: TImageFilter): TEl; begin FImageFilter := AFilter; 
 function TEl.Motion(const S: TSpring): TEl; begin FHasMotion := True; FMotion := S; Result := Self; end;
 function TEl.OnPress(Handler: TLuniPressProc): TEl; begin FOnPressProc := Handler; Result := Self; end;
 function TEl.OnPress(Handler: TLuniPressMethod): TEl; begin FOnPressMethod := Handler; Result := Self; end;
+function TEl.OnPressTx(Handler: TLuniPressTxProc): TEl; begin FOnPressTxProc := Handler; Result := Self; end;
+function TEl.OnPressTx(Handler: TLuniPressTxMethod): TEl; begin FOnPressTxMethod := Handler; Result := Self; end;
 function TEl.OnKey(Handler: TLuniKeyProc): TEl; begin FOnKeyProc := Handler; Result := Self; end;
+function TEl.OnKeyTx(Handler: TLuniKeyTxProc): TEl; begin FOnKeyTxProc := Handler; Result := Self; end;
+function TEl.OnKeyTx(Handler: TLuniKeyTxMethod): TEl; begin FOnKeyTxMethod := Handler; Result := Self; end;
+function TEl.OnDrag(Handler: TLuniDragProc): TEl; begin FOnDragProc := Handler; Result := Self; end;
+function TEl.OnDrag(Handler: TLuniDragMethod): TEl; begin FOnDragMethod := Handler; Result := Self; end;
+function TEl.OnFocusChange(Handler: TLuniFocusChangeProc): TEl;
+begin FOnFocusChangeProc := Handler; Result := Self; end;
+function TEl.OnFocusChange(Handler: TLuniFocusChangeMethod): TEl;
+begin FOnFocusChangeMethod := Handler; Result := Self; end;
 
 function TEl.Child(C: TEl): TEl;
 begin

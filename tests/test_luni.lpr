@@ -10,7 +10,7 @@ uses
   SysUtils, Math, luni, luni_core_color, luni_core_machine, luni_motion_easing,
   luni_motion_spring, luni_motion_gesture, luni_image_place, luni_image,
   luni_text, luni_edit, luni_kit, luni_staging, luni_gpu_gl,
-  luni_render_types, luni_ref;
+  luni_render_types, luni_ref, luni_tx, luni_el, luni_runtime;
 
 type
   PState = ^TState;
@@ -390,6 +390,126 @@ begin
     .Child(ScrollBox);
 end;
 
+type
+  PTxHarnessState = ^TTxHarnessState;
+  TTxHarnessState = record
+    PressCount: Integer;
+    KeyHits: Integer;
+    Focused: Boolean;
+    DragPhases: Integer;
+    LastDragDx: Single;
+    LastDragData: Single;
+  end;
+
+procedure OnHarnessPressTx(State: Pointer; var Tx: TLuniTx);
+begin
+  Inc(PTxHarnessState(State)^.PressCount);
+  TxInstant(Tx);
+end;
+
+function OnHarnessKeyTx(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean;
+begin
+  if Ev.Code = lkReturn then
+  begin
+    Inc(PTxHarnessState(State)^.KeyHits);
+    TxLiveOnly(Tx);
+    Exit(True);
+  end;
+  Result := False;
+end;
+
+procedure OnHarnessFocus(State: Pointer; Focused: Boolean; var Tx: TLuniTx);
+begin
+  PTxHarnessState(State)^.Focused := Focused;
+end;
+
+procedure OnHarnessDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PTxHarnessState;
+begin
+  S := PTxHarnessState(State);
+  if Drag.Phase = dpDown then
+    Drag.Data := 42.0;
+  Inc(S^.DragPhases);
+  S^.LastDragDx := Drag.Dx;
+  S^.LastDragData := Drag.Data;
+end;
+
+function TxHarnessView(State: Pointer): TEl;
+begin
+  Result := LuniCol.WFull.HFull.Gap(8.0).Padding(8.0)
+    .Child(LuniEl.Key('slider').Size(180.0, 50.0).Focusable(True)
+      .OnFocusChange(@OnHarnessFocus)
+      .OnDrag(@OnHarnessDrag))
+    .Child(LuniEl.Key('plain').Size(180.0, 50.0))
+    .Child(LuniEl.Key('btn').Size(120.0, 40.0).Focusable(True)
+      .OnPressTx(@OnHarnessPressTx)
+      .OnKeyTx(@OnHarnessKeyTx));
+end;
+
+procedure TestTxCommitMerge;
+var
+  C: TLuniCommitKind;
+begin
+  C := lckAnimate;
+  MergeCommit(C, lckInstant);
+  Check(C = lckInstant, 'MergeCommit animate+instant -> instant');
+  C := lckAnimate;
+  MergeCommit(C, lckSettle);
+  Check(C = lckSettle, 'MergeCommit must prefer settle');
+  Check(not TxSnaps(Default(TLuniTx)), 'fresh Tx must not snap');
+  WriteLn('[PASS] TLuniTx commit merge helpers');
+end;
+
+procedure TestTxHandlersDragAndKey;
+var
+  St: TTxHarnessState;
+  RT: TLuniRuntime;
+  Ev: TLuniKeyEvent;
+  SX, SY, PX, PY: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TxHarnessView, 240.0, 140.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.PointerMove(20.0, 20.0);
+    RT.PointerDown(20.0, 20.0);
+    Check(St.Focused, 'focusable slider must focus on pointer down');
+    Check(RT.Pressing, 'pointer down must set pressing');
+    Check(St.DragPhases = 1, 'on_drag Down must run on pointer down');
+    Check(Abs(St.LastDragData - 42.0) < 0.01, 'on_drag Down must seed Drag.Data');
+
+    RT.PointerMove(60.0, 20.0);
+    Check(St.DragPhases = 2, 'on_drag Move must run on pointer move while captured');
+    Check(Abs(St.LastDragDx - 40.0) < 0.01, 'on_drag Move dx must be window delta');
+
+    RT.PointerUp(90.0, 20.0);
+    Check(not RT.Pressing, 'pointer up must clear pressing');
+    Check(St.DragPhases = 3, 'on_drag Up must run on release');
+    Check(Abs(St.LastDragDx - 70.0) < 0.01, 'final drag dx must include release position');
+
+    Check(RT.Find('plain', PX, PY), 'plain area findable');
+    RT.PointerDown(PX, PY);
+    Check(not St.Focused, 'clicking non-focusable plain must blur slider');
+    RT.PointerUp(PX, PY);
+
+    Check(RT.Find('btn', SX, SY), 'btn findable');
+    RT.PointerDown(SX, SY);
+    RT.PointerUp(SX, SY);
+    Check(St.PressCount = 1, 'OnPressTx must run on release click');
+
+    RT.SetFocus('btn');
+    Ev := Default(TLuniKeyEvent);
+    Ev.Code := lkReturn;
+    Check(RT.KeyDown(Ev), 'OnKeyTx must consume Return');
+    Check(St.KeyHits = 1, 'OnKeyTx must increment state when consumed');
+
+    WriteLn('[PASS] TLuniTx handlers: drag, focus, press_tx, key_tx');
+  finally
+    RT.Free;
+  end;
+end;
+
 procedure TestGestureScrollClipAndNewKit;
 var
   Tr: TVelocityTracker;
@@ -472,5 +592,7 @@ begin
   TestHelloSwitchSpringAndSnap;
   TestShadowsGradientsHoverFocusAndKit;
   TestGestureScrollClipAndNewKit;
+  TestTxCommitMerge;
+  TestTxHandlersDragAndKey;
   WriteLn('ALL LUNI TESTS PASSED');
 end.
