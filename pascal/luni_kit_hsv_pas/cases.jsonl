@@ -1,0 +1,10 @@
+{"fn":"hex_roundtrip","args":["#3366ff"],"ok":"#3366ff"}
+{"fn":"hex_roundtrip","args":[" #F80 "],"ok":"#ff8800"}
+{"fn":"hex_roundtrip","args":["3366FF"],"ok":"#3366ff"}
+{"fn":"hex_roundtrip","args":["#1234"],"ok":"none"}
+{"fn":"hex_roundtrip","args":["#3366ff80"],"ok":"none"}
+{"fn":"hex_roundtrip","args":["#gg0000"],"ok":"none"}
+{"fn":"hex_hue","args":["#ff0000"],"ok":0.0}
+{"fn":"hex_hue","args":["#0000ff"],"ok":240.0}
+{"fn":"keep_hue_h","args":["#808080",180.0,0.6,0.7],"ok":180.0}
+{"fn":"srgb8_roundtrip","args":[51,102,255],"ok":"#3366ff"}

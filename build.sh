@@ -21,6 +21,15 @@ FPC_FLAGS=(
   -Fu"$ROOT/src/runtime"
   -Fu"$ROOT/src/kit"
   -Fu"$ROOT/src/tooling"
+  -Fu"$ROOT/src/highlights"
+  -Fu"$ROOT/src/spell"
+  -Fu"$ROOT/src/i18n"
+  -Fu"$ROOT/src/fx"
+  -Fu"$ROOT/src/mermaid"
+  -Fu"$ROOT/src/notify"
+  -Fu"$ROOT/src/perf"
+  -Fu"$ROOT/src/media"
+  -Fu"$ROOT/src/knobs"
 )
 
 echo "[luni] building tests..."

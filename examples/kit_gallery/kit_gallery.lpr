@@ -8,7 +8,7 @@ program kit_gallery;
   by TLuniTextEdit. Zero Lazarus LCL. }
 
 uses
-  SysUtils, Math, luni, luni_core_tok, luni_edit, luni_kit;
+  SysUtils, Math, luni, luni_core_tok, luni_edit, luni_highlights, luni_kit;
 
 type
   PGalleryState = ^TGalleryState;
@@ -64,6 +64,11 @@ begin
   PGalleryState(StatePtr)^.TabIdx := 1;
 end;
 
+procedure OnTabViz(StatePtr: Pointer);
+begin
+  PGalleryState(StatePtr)^.TabIdx := 2;
+end;
+
 procedure OnSliderDec(StatePtr: Pointer);
 var
   S: PGalleryState;
@@ -108,10 +113,11 @@ begin
     .Gap(8.0)
     .WFull
     .Child(KitTabItem('tab_controls', 'Controls', S^.TabIdx = 0, S^.Dark, @OnTabControls))
-    .Child(KitTabItem('tab_feed', 'Feed', S^.TabIdx = 1, S^.Dark, @OnTabFeed));
+    .Child(KitTabItem('tab_feed', 'Feed', S^.TabIdx = 1, S^.Dark, @OnTabFeed))
+    .Child(KitTabItem('tab_viz', 'Viz', S^.TabIdx = 2, S^.Dark, @OnTabViz));
 
   Card := KitCard(S^.Dark, 'main_card')
-    .Size(380.0, 310.0)
+    .Size(420.0, 330.0)
     .Child(HeaderRow)
     .Child(TabRow);
 
@@ -135,13 +141,13 @@ begin
       .Child(KitSlider('sld_progress', S^.Progress, 240.0, S^.Dark, @OnSliderDec, @OnSliderInc))
       .Child(BtnRow);
   end
-  else
+  else if S^.TabIdx = 1 then
   begin
-    ScrollList := KitScrollArea('scroll_feed', 332.0, 190.0, S^.Dark);
+    ScrollList := KitScrollArea('scroll_feed', 372.0, 200.0, S^.Dark);
     for I := 1 to 8 do
       ScrollList.Child(
         LuniRow
-          .Size(308.0, 34.0)
+          .Size(348.0, 34.0)
           .Padding(8.0)
           .Radius(RADIUS_SM)
           .Fill(T.ControlTrack)
@@ -152,6 +158,13 @@ begin
           .Child(KitBadge('OK', I, S^.Dark))
       );
     Card.Child(ScrollList);
+  end
+  else
+  begin
+    Card
+      .Child(KitCodeView('code_sample', 'function Frame(Dt: Double): Boolean;', hlPascal, S^.Dark))
+      .Child(KitBarChart('chart_sample', [18.0, 42.0, 31.0], ['Jan', 'Feb', 'Mar'], 372.0, 92.0, S^.Dark))
+      .Child(KitMermaidView('mermaid_sample', 'flowchart LR' + LineEnding + 'A[Tree] --> B[Draw]', 372.0, 68.0, S^.Dark));
   end;
 
   Result := LuniCol
@@ -185,9 +198,9 @@ begin
   AppState.Agreed := False;
   AppState.TabIdx := 0;
   AppState.Progress := 0.35;
-  AppState.Input := TLuniTextEdit.Create('Luni v0.1');
+  AppState.Input := TLuniTextEdit.Create('Luni v0.3');
   try
-    Spec := LuniAppSpec('Luni Kit Gallery', 460.0, 380.0, @AppState, @View);
+    Spec := LuniAppSpec('Luni Kit Gallery', 500.0, 400.0, @AppState, @View);
     AddAppScene(Spec, 'active', @SceneClicked);
     LuniRun(Spec);
   finally

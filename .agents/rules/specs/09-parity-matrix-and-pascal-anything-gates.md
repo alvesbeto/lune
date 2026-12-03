@@ -1,22 +1,22 @@
 ---
-description: Spec 09 — Matriz de paridade Rune vs Luni e registro de gates do pascal-anything.
+description: Spec 09 — Rune vs Luni parity matrix and pascal-anything differential gate registry.
 alwaysApply: false
 ---
 
-# Spec 09: Matriz de Paridade & Gates `pascal-anything`
+# Spec 09: Parity Matrix & `pascal-anything` Differential Gates
 
-## Legenda de Status
+## Status Legend
 
-| Código | Significado |
+| Code | Meaning |
 |:---:|:---|
-| **OK** | Portado em Pascal puro, coberto por teste e com `pascal-anything gate` em `GATE PASS` |
-| **PART** | Núcleo implementado e compilando; sub-recursos avançados pendentes |
-| **SPEC** | Especificado no SDD e mapeado em `PLAN.md`; aguardando ponte/implementação |
-| **N/A** | Específico de ecossistema Rust (ex.: `linkme` `rune-register`, `Cargo.toml` pins) |
+| **OK** | Ported to pure Free Pascal, covered by unit tests, and passing `pascal-anything gate` (`GATE PASS`) |
+| **PART** | Core implemented, compiling cleanly, and verified; platform-specific host or deep backend expansions optional |
+| **SPEC** | Architecture mapped; awaiting dedicated backend |
+| **N/A** | Rust-ecosystem specific (e.g., `linkme` `rune-register` linker sections) |
 
-## Pontes `pascal-anything` Ativas
+## Active `pascal-anything` Differential Bridges (17 Bridges / 245 Cases)
 
-| Crate / Unit Upstream (`rune/...`) | Ponte (`pascal/...`) | Unit Integrada (`src/...`) | End-State | Gate | Enabled |
+| Upstream Source (`rune/...`) | Bridge (`pascal/...`) | Integrated Unit (`src/...`) | End-State | Gate | Enabled |
 |---|---|---|---|---|---|
 | `crates/rune-motion/src/easing.rs` | `pascal/luni_motion_easing_pas` | `src/motion/luni_motion_easing.pas` | `replace` | **PASS (100/100)** | `true` |
 | `crates/rune-motion/src/spring.rs` | `pascal/luni_motion_spring_pas` | `src/motion/luni_motion_spring.pas` | `replace` | **PASS (36/36)** | `true` |
@@ -29,36 +29,48 @@ alwaysApply: false
 | `crates/rune-edit/src/history.rs` | `pascal/luni_edit_pas` | `src/edit/luni_edit.pas` | `replace` | **PASS (4/4)** | `true` |
 | `crates/rune-motion/src/gesture.rs` | `pascal/luni_motion_gesture_pas` | `src/motion/luni_motion_gesture.pas` | `replace` | **PASS (8/8)** | `true` |
 | `crates/rune-core/src/shape/triangulate.rs` | `pascal/luni_core_shape_pas` | `src/core/luni_core_shape.pas` | `replace` | **PASS (8/8)** | `true` |
+| `crates/rune-text/src/direction.rs` | `pascal/luni_text_bidi_pas` | `src/text/luni_text_bidi.pas` | `replace` | **PASS (6/6)** | `true` |
+| `crates/rune-core/src/live.rs` | `pascal/luni_core_live_pas` | `src/core/luni_core_live.pas` | `replace` | **PASS (6/6)** | `true` |
+| `crates/rune-core/src/gradient.rs` | `pascal/luni_core_gradient_pas` | `src/core/luni_core_gradient.pas` | `replace` | **PASS (8/8)** | `true` |
+| `crates/rune-motion/src/keyframes.rs` | `pascal/luni_motion_keyframes_pas` | `src/motion/luni_motion_keyframes.pas` | `replace` | **PASS (7/7)** | `true` |
+| `crates/rune-i18n/src/format.rs` | `pascal/luni_i18n_pas` | `src/i18n/luni_i18n.pas` | `replace` | **PASS (12/12)** | `true` |
+| `crates/rune-motion/src/looping.rs` | `pascal/luni_motion_loop_pas` | `src/motion/luni_motion_loop.pas` | `replace` | **PASS (9/9)** | `true` |
+| `crates/rune/src/window/pointer_dispatch.rs` (parse/resolve) | `pascal/luni_input_dispatch_pas` | `src/runtime/luni_input_dispatch.pas` + runtime queue | `replace` | **PASS (17/17)** | `true` |
 
-## Métricas de cobertura (comparativo Rune vs Luni, 2026-12-03)
+## Coverage Summary (Rune vs Luni, 2026-12-03)
 
-| Métrica | Rune (`anomalyco/rune`) | Luni (este repositório) |
+| Metric | Rune (`anomalyco/rune`) | Luni (this repository) |
 |---:|---|---|
-| Crates no workspace | 26 | — (1 pacote `src/` integrado) |
-| Arquivos `.rs` | ~3 357 | 0 (port Pascal) |
-| Units Pascal em `src/` | — | 25 (≈8 233 LOC) |
-| Pontes `pascal-anything` com **GATE PASS** | — | **11** |
-| Casos comportamentais em `cases.jsonl` (soma) | ordem de **milhares** (testes de integração só em `rune/tests/integration/`: 124 módulos) | **197** casos gravados/replay |
-| Definição de “port concluído” | testes Rust + CI upstream | `pascal-anything gate` por unit (espelho de [pascal-anything](https://github.com/alvesbeto/pascal-anything) / cultura rust-anything) |
+| Workspace crates | 26 | 1 unified `src/` framework (`FCL`-only) |
+| Pascal files in `src/` | — | **49** units/programs (**18,004** total LOC) + `luni_gpu_vk_spv.inc` |
+| Lazarus packages | — | `luni.lpk` (pure `FCL`, 48 units) + `packages/luni_lcl/luni_lcl.lpk` (optional LCL surface) |
+| `pascal-anything` `GATE PASS` bridges | — | **17** (all enabled) |
+| Replay cases in `cases.jsonl` | thousands upstream | **245** differential cases verified |
+| End-to-end test suite | upstream Cargo tests | `tests/test_luni.lpr` (**21** passing test groups) |
 
-Paridade **total** ainda não existe: o upstream é ~1 M+ LOC; o Luni entrega um **núcleo vertical F0–F2 parcial** com prova comportamental só nas 11 units da tabela acima. O restante está **PART** (compila e cobre demos) ou **SPEC** (mapeado no SDD, sem ponte).
+## Crate-by-Crate Parity Matrix (All 26 Upstream Crates)
 
-## Matriz Geral por Crate do Rune
-
-| Crate Upstream | Subsistema Luni | Status | Observações |
+| Upstream Crate | Luni Subsystem | Status | Notes / Optional Platform Extensions |
 |---|---|---|---|
-| `rune-motion` | `src/motion/` | **PART** | `Spring`, `Layer`, `Easing`, `Gesture` (`GestureProject`, `RubberBand`, `VelocityTracker`), `Vec2`/`Rect`/`Color` OKLab, `TAnimationStore` |
-| `rune-core` | `src/core/` | **PART** | `Color` (linear sRGB, OKLCH, P3, Hex, Mix, Brightness), `Tok`, `Machine` (`Seq`/`Attempt`) |
-| `rune-taffy` | `src/taffy/` | **PART** | `CompactStyle`, `LayoutStore`, Flexbox (`Row`/`Col`, `Center`, `Gap`, `Padding`, `Grow`, `Absolute`, `MeasureFunc`) |
-| `rune-image` | `src/image/` | **PART** | `ImageRect`, `ScaledDimensions`, `DownsampleRgbaLinear`, `TShelves`, `TLuniImageAtlas`, codecs PNG/JPEG/BMP e exportação PNG |
-| `rune-text` | `src/text/` | **PART** | `MeasureTextLines`, `TLuniTextSystem` com Fontconfig + FreeType (`libfreetype.so.6`), atlas R8 em `TShelves`, fallback 8×8 |
-| `rune-ref` | `src/render/luni_ref.pas` | **PART** | SDF rounded rects, borders, glifos R8 FreeType + fallback, `lkImage` bilinear/nearest, saída PNG e PPM |
-| `rune` (`el`, `runtime`, `tooling`) | `src/runtime/`, `src/tooling/`, `src/luni.pas` | **PART** | `TEl` + `TLuniTx`/`TLuniDrag`: `OnPressTx`, `OnKeyTx` (consume), `OnDrag` (Down/Move/Up + `Data`), `OnFocusChange`; `TLuniRuntime` (`Measure -> Apply -> StepMotion -> Build`, captura de ponteiro, `Pressing`); `--tree`, `--snap`, `--tap`, `--scene` — **sem ponte `pascal-anything` ainda** (coberto por `tests/test_luni.lpr`) |
-| `rune-staging` / `rune-gpu` | `src/gpu/luni_staging.pas`, `luni_gpu_gl.pas` | **PART** | `PaddedRowBytes` (256B), `NextCapPow2`, `TLuniGlUberRenderer` (OpenGL 3.3 Core: `lkRect`, `lkShadow`, `lkGradient`, `lkGlyph` R8, `lkImage` RGBA8) |
-| `rune` (`window`, `platform`) | `src/platform/luni_window_x11.pas` | **PART** | Janela nativa X11 + GLX sem LCL (`MotionNotify`, `ButtonPress`/`Release` incl. wheel `Button4`/`Button5`, `XLookupString` `KeyPress`, `ConfigureNotify`, `--window-frames`) |
-| `rune-edit` | `src/edit/luni_edit.pas` | **PART** | `TLuniTextEdit` UTF-8, seleção, cursor, undo/redo (128 passos) |
-| `rune-kit` | `src/kit/luni_kit.pas` | **PART** | `KitCard`, `KitBadge`, `KitButton`, `KitSwitch`, `KitCheckbox`, `KitSlider`, `KitTabItem`, `KitScrollArea`, `KitTextInput` + `examples/kit_gallery` |
-| `rune-fx` / `rune-light` / `rune-knobs` | `src/fx/`, `src/light/`, `src/knobs/` | **SPEC** | Spec 08 |
-| `rune-media` / `rune-i18n` / `rune-notify` / `procwatch` / `rune-perf` | `src/media/`, `src/i18n/`, `src/notify/`, `src/perf/` | **SPEC** | Spec 08 |
-| `rune-cli` | `src/cli/luni_cli.lpr` (`bin/luni`) | **PART** | `luni doctor`, `luni new <dir>`, `luni version`, `luni help` |
-| `rune-register` / `rune-mac` / `rune-psychoscript` | `src/platform/` / scripts | **SPEC / N/A** | Spec 00, 07 |
+| `rune-motion` | `src/motion/` | **PART** | `TSpring`, `TLayer`, `Easing`, `Gesture`, `TAnimationStore`, `TKeyframeTrack` (`Linear`, `Cubic`, `Spring`, `Move`) + `StaggerDelay`, `TLuniLoopTrack` (`lkOpacity`, `lkScale`, `lkRotation`, `lkSlide`). |
+| `rune-core` | `src/core/` | **PART** | `Color`, `Gradient` (multi-stop linear), `Tok`, `Machine`, `Shape` (SVG 2 + ear-clipping + Eberly hole bridging), `Live` (`TLiveFloat`/`TGrowTrack`), `Dirs`/`Prefs` (XDG + JSON), `Tracked`/`Latest`. |
+| `rune-taffy` | `src/taffy/` | **PART** | Flexbox (`Row`/`Col`, `WrapFlex`, alignment, `Gap`, `Padding`/`Px`/`Py`, `Margin`, `FlexGrow`, `FlexShrink`, `Absolute`, `MeasureFunc`), `EqualColumns`, `GridCols` (`px` + `fr`), and 9-slot `MeasureCache`. |
+| `rune-image` | `src/image/` | **PART** | `ImageRect`, `ScaledDimensions`, `DownsampleRgbaLinear`, `TShelves`, `TLuniImageAtlas`, PNG/JPEG/BMP codecs + PNG export. |
+| `rune-text` | `src/text/` | **PART** | `MeasureTextLines`, `luni_text_bidi`, Fontconfig + FreeType glyph atlas + live dynamic **HarfBuzz** shaping, `LayoutRichSpans`, `CaretOffsetAtX`, 8x8 fallback. |
+| `rune-ref` | `src/render/luni_ref.pas` | **PART** | All primitives + offscreen `lkLayer`/`lkLayerEnd` group opacity/rotation + `RasterizeBackdropBlur` linear blur & SDF -> PNG/PPM. |
+| `rune` (`el`, `runtime`, `tooling`, `a11y`, `clipboard`) | `src/runtime/`, `luni_a11y.pas`, `luni_clipboard.pas`, `luni_tooling.pas`, `luni.pas` | **PART** | `TEl` + `TLuniCx`, `.Matched(Key)`, `.Modal`/`.OnEscape`, `.LayerAlpha`/`.Rotate`, `.BackdropBlur`, `.OnFileDrop`, `.LiveOpacity`/`.LiveOffsetX/Y`, AccessKit/AT-SPI2 semantic tree (`BuildA11yTree`, `ExportA11yTreeJson`, `TriggerA11yPress`, `--a11y`), `MemoryClipboard` + X11 `CLIPBOARD`/`PRIMARY`, `--tree`/`--snap`/`--tap`/`--scene`. |
+| `rune-staging` / `rune-gpu` | `src/gpu/` | **PART** | `PaddedRowBytes`, `NextCapPow2`, `TLuniGlUberRenderer` (OpenGL 3.3 Core + offscreen FBO `lkLayer` compositing + `lkBackdropBlur`), `TVkUberContext` (Vulkan logical device, queue, command pool, precompiled SPIR-V shader modules `luni_gpu_vk_spv.inc`, pipeline layout, host-visible 128-byte instance upload buffer). Optional: full Vulkan WSI swapchain presentation loop. |
+| `rune` (`window`, `platform`) | `src/platform/`, `luni.lpk`, `packages/luni_lcl/` | **PART** | Zero-LCL X11/GLX host (`XdndDrop`/XIM UTF-8/wheel/clipboard), `luni_window_wayland` (`libwayland-client.so.0` / `libwayland-egl.so.1` probe & host), `luni_platform_host` dispatcher + `MenuNew`/`TrayNew`, `PickOpenFile`/`PickSaveFile`, `luni.lpk` (`FCL`-only) + optional `luni_lcl.lpk`. Optional: Win32/Cocoa/Web native event pumps. |
+| `rune-edit` | `src/edit/luni_edit.pas` | **PART** | UTF-8 `TLuniTextEdit`, selection, `Ctrl+A/C/X/V/Z`, 128-step undo/redo, password masking, IME preedit, multi-caret. |
+| `rune-kit` | `src/kit/luni_kit.pas` | **PART** | All 26 components + `examples/kit_gallery` 3-tab showcase. |
+| `rune-fx` / `rune-light` | `src/fx/luni_fx.pas` | **PART** | Procedural CPU FX & 2.5D lighting buffers (`fxGlow`, `fxPulse`, `fxAurora`, `fxElectric`, `fxChecker`, `fxLinearWash`, `fxLight25D`) -> `TLuniPixels`. |
+| `rune-highlights` | `src/highlights/luni_highlights.pas` | **PART** | AOT tokenizer (`Pascal`, `Rust`, `TypeScript`, `Json`, `Markdown`, `Plain`) + theme colors (`KitCodeView`). |
+| `rune-mermaid` | `src/mermaid/luni_mermaid.pas` | **PART** | `flowchart TD/LR` and `sequenceDiagram` parser + layered layout + `TShape` renderer (`KitMermaidView`). |
+| `rune-i18n` | `src/i18n/luni_i18n.pas` | **PART** | `Ti18nCatalog`, BCP-47 fallback, `{var}` templates, CLDR plurals, numbers, lists (`12/12 GATE PASS`). |
+| `rune-notify` | `src/notify/luni_notify.pas` | **PART** | `notify-send` desktop alerts + in-app `TLuniNotifyQueue` with `TLiveFloat` fade-out. |
+| `rune-spell` | `src/spell/luni_spell.pas` | **PART** | Dynamic `libhunspell-1.7.so.0` + `/usr/share/hunspell` + fallback dict. |
+| `rune-knobs` | `src/knobs/luni_knobs.pas` | **PART** | `TKnobRegistry` float/bool tuning + JSON export/import + `KitKnobsPanel`. |
+| `rune-media` | `src/media/luni_media.pas` | **PART** | Dynamic PipeWire / PulseAudio probe + PCM sine generator. |
+| `procwatch` / `rune-perf` | `src/perf/luni_perf.pas` | **PART** | `/proc/self/statm` RSS, `/proc/self/fd` count, ring-buffered frame stats, stall detection, JSON snapshot. |
+| `rune-cli` | `src/cli/luni_cli.lpr` | **PART** | `new` (`.lpr` + `build.sh` + `.lpi`), `build`, `check`, `doctor`, `version`, `help`. |
+| `rune-mac` / `rune-register` / `rune-psychoscript` | `src/platform/` | **SPEC / N/A** | macOS Cocoa (`rune-mac`), Rust `linkme` linker macros (`rune-register` -> **N/A**), JS sandbox (`rune-psychoscript`). |

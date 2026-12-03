@@ -43,6 +43,7 @@ type
   TShapeOp = record
     Kind: TShapeOpKind;
     Points: TPoint2fArray;
+    Holes: array of TPoint2fArray;
     Closed: Boolean;
     Width: Single;
     Cap: TLineCap;
@@ -58,6 +59,8 @@ type
 
 function Pt2(X, Y: Single): TPoint2f;
 function TriangulatePolygon(const Points: array of TPoint2f): TTriangleArray;
+function TriangulatePolygonWithHoles(const Outer: array of TPoint2f;
+  const Holes: array of TPoint2fArray; out CombinedVerts: TPoint2fArray): TTriangleArray;
 function PolygonSignedArea2(const Points: array of TPoint2f): Single;
 
 function SvgPathNew: TSvgPath;
@@ -78,6 +81,8 @@ procedure ShapeAddStroke(var S: TShape; const Points: array of TPoint2f;
 procedure ShapeAddLine(var S: TShape; AX, AY, BX, BY, Width: Single;
   Cap: TLineCap; const C: TShapeColor);
 procedure ShapeAddFill(var S: TShape; const Points: array of TPoint2f; const C: TShapeColor);
+procedure ShapeAddFillWithHoles(var S: TShape; const Outer: array of TPoint2f;
+  const Holes: array of TPoint2fArray; const C: TShapeColor);
 procedure ShapeAddRect(var S: TShape; X, Y, W, H, Radius: Single; const C: TShapeColor);
 procedure ShapeAddStrokePath(var S: TShape; const P: TSvgPath; Width: Single;
   Cap: TLineCap; const C: TShapeColor);
@@ -186,6 +191,10 @@ begin
       for K := 0 to M - 1 do
       begin
         if (Ring[K] = Ia) or (Ring[K] = Ib) or (Ring[K] = Ic) then Continue;
+        if ((Abs(Points[Ring[K]].X - Points[Ia].X) < 1e-5) and (Abs(Points[Ring[K]].Y - Points[Ia].Y) < 1e-5)) or
+           ((Abs(Points[Ring[K]].X - Points[Ib].X) < 1e-5) and (Abs(Points[Ring[K]].Y - Points[Ib].Y) < 1e-5)) or
+           ((Abs(Points[Ring[K]].X - Points[Ic].X) < 1e-5) and (Abs(Points[Ring[K]].Y - Points[Ic].Y) < 1e-5)) then
+          Continue;
         if (CrossTri(Points[Ia], Points[Ib], Points[Ring[K]]) >= 0.0) and
            (CrossTri(Points[Ib], Points[Ic], Points[Ring[K]]) >= 0.0) and
            (CrossTri(Points[Ic], Points[Ia], Points[Ring[K]]) >= 0.0) then
@@ -220,6 +229,224 @@ begin
   IsBoundary := Length(Ring) = 3;
   if IsBoundary then
     PushTri(Ring[0], Ring[1], Ring[2]);
+end;
+
+function TriangulatePolygonWithHoles(const Outer: array of TPoint2f;
+  const Holes: array of TPoint2fArray; out CombinedVerts: TPoint2fArray): TTriangleArray;
+type
+  THoleMeta = record
+    VertIndices: array of Integer;
+    MaxX, MinY: Single;
+    RightmostPos: Integer;
+  end;
+var
+  I, J, K, HIdx, OuterLen, HoleLen, TotalVerts, BestRIdx, MVert: Integer;
+  Ring, Splice: array of Integer;
+  HolesMeta: array of THoleMeta;
+  TmpMeta: THoleMeta;
+  MA, A, B, HitPt, P, Q, Prev, Next: TPoint2f;
+  BestX, TParam, XHit, BestTan, TanV, DX, DY, D2, BestD2: Single;
+  BestEdgeA, BestEdgeB, PIdx, Chosen: Integer;
+  HasEdge, HasReflex: Boolean;
+  Area: Single;
+
+  function Cross2D(const P0, P1, P2: TPoint2f): Single; inline;
+  begin
+    Result := (P1.X - P0.X) * (P2.Y - P0.Y) - (P1.Y - P0.Y) * (P2.X - P0.X);
+  end;
+
+  function InConeSimple(const PrevP, CurrP, NextP, TargetP: TPoint2f): Boolean; inline;
+  begin
+    if Cross2D(PrevP, CurrP, NextP) >= 0.0 then
+      Result := (Cross2D(CurrP, TargetP, PrevP) > 0.0) and (Cross2D(TargetP, CurrP, NextP) > 0.0)
+    else
+      Result := not ((Cross2D(CurrP, TargetP, NextP) >= 0.0) and (Cross2D(TargetP, CurrP, PrevP) >= 0.0));
+  end;
+
+  function PtInTriSimple(const P0, A0, B0, C0: TPoint2f): Boolean; inline;
+  var
+    S1, S2, S3: Single;
+  begin
+    S1 := Cross2D(A0, B0, P0);
+    S2 := Cross2D(B0, C0, P0);
+    S3 := Cross2D(C0, A0, P0);
+    Result := ((S1 >= -1e-4) and (S2 >= -1e-4) and (S3 >= -1e-4)) or
+              ((S1 <= 1e-4) and (S2 <= 1e-4) and (S3 <= 1e-4));
+  end;
+
+  procedure SpliceIntoRing(InsertAfterIdx: Integer; const NewIds: array of Integer);
+  var
+    OldLen, AddLen, W: Integer;
+  begin
+    OldLen := Length(Ring);
+    AddLen := Length(NewIds);
+    SetLength(Ring, OldLen + AddLen);
+    for W := OldLen - 1 downto InsertAfterIdx + 1 do
+      Ring[W + AddLen] := Ring[W];
+    for W := 0 to AddLen - 1 do
+      Ring[InsertAfterIdx + 1 + W] := NewIds[W];
+  end;
+
+var
+  StitchedPts: TPoint2fArray;
+  StitchedTris: TTriangleArray;
+begin
+  SetLength(Result, 0);
+  SetLength(CombinedVerts, 0);
+  OuterLen := Length(Outer);
+  if OuterLen < 3 then Exit;
+
+  if Length(Holes) = 0 then
+  begin
+    SetLength(CombinedVerts, OuterLen);
+    for I := 0 to OuterLen - 1 do CombinedVerts[I] := Outer[I];
+    Exit(TriangulatePolygon(CombinedVerts));
+  end;
+
+  { Enforce CCW outer orientation }
+  TotalVerts := OuterLen;
+  for I := 0 to High(Holes) do
+    if Length(Holes[I]) >= 3 then Inc(TotalVerts, Length(Holes[I]));
+  SetLength(CombinedVerts, TotalVerts);
+
+  Area := PolygonSignedArea2(Outer);
+  for I := 0 to OuterLen - 1 do
+    if Area >= 0.0 then CombinedVerts[I] := Outer[I]
+    else CombinedVerts[I] := Outer[OuterLen - 1 - I];
+
+  SetLength(Ring, OuterLen);
+  for I := 0 to OuterLen - 1 do Ring[I] := I;
+
+  { Collect holes sorted rightmost first, normalized CW (negative signed area) }
+  SetLength(HolesMeta, 0);
+  J := OuterLen;
+  for I := 0 to High(Holes) do
+  begin
+    HoleLen := Length(Holes[I]);
+    if HoleLen < 3 then Continue;
+    HIdx := Length(HolesMeta);
+    SetLength(HolesMeta, HIdx + 1);
+    SetLength(HolesMeta[HIdx].VertIndices, HoleLen);
+    Area := PolygonSignedArea2(Holes[I]);
+    for K := 0 to HoleLen - 1 do
+    begin
+      if Area <= 0.0 then CombinedVerts[J + K] := Holes[I][K]
+      else CombinedVerts[J + K] := Holes[I][HoleLen - 1 - K];
+      HolesMeta[HIdx].VertIndices[K] := J + K;
+    end;
+    HolesMeta[HIdx].RightmostPos := 0;
+    HolesMeta[HIdx].MaxX := CombinedVerts[HolesMeta[HIdx].VertIndices[0]].X;
+    HolesMeta[HIdx].MinY := CombinedVerts[HolesMeta[HIdx].VertIndices[0]].Y;
+    for K := 1 to HoleLen - 1 do
+    begin
+      P := CombinedVerts[HolesMeta[HIdx].VertIndices[K]];
+      if (P.X > HolesMeta[HIdx].MaxX) or ((P.X = HolesMeta[HIdx].MaxX) and (P.Y < HolesMeta[HIdx].MinY)) then
+      begin
+        HolesMeta[HIdx].RightmostPos := K;
+        HolesMeta[HIdx].MaxX := P.X;
+        HolesMeta[HIdx].MinY := P.Y;
+      end;
+    end;
+    Inc(J, HoleLen);
+  end;
+
+  { Sort descending by MaxX, ascending by MinY }
+  for I := 1 to High(HolesMeta) do
+  begin
+    TmpMeta := HolesMeta[I];
+    K := I - 1;
+    while (K >= 0) and ((HolesMeta[K].MaxX < TmpMeta.MaxX) or
+          ((HolesMeta[K].MaxX = TmpMeta.MaxX) and (HolesMeta[K].MinY > TmpMeta.MinY))) do
+    begin
+      HolesMeta[K + 1] := HolesMeta[K];
+      Dec(K);
+    end;
+    HolesMeta[K + 1] := TmpMeta;
+  end;
+
+  { David Eberly mutually-visible bridge stitching }
+  for HIdx := 0 to High(HolesMeta) do
+  begin
+    MVert := HolesMeta[HIdx].VertIndices[HolesMeta[HIdx].RightmostPos];
+    MA := CombinedVerts[MVert];
+    BestX := 1e30;
+    HasEdge := False;
+    BestEdgeA := 0; BestEdgeB := 0;
+    for I := 0 to High(Ring) do
+    begin
+      J := (I + 1) mod Length(Ring);
+      A := CombinedVerts[Ring[I]];
+      B := CombinedVerts[Ring[J]];
+      if (A.Y <= MA.Y) and (B.Y >= MA.Y) and (A.Y < B.Y) then
+      begin
+        TParam := (MA.Y - A.Y) / (B.Y - A.Y);
+        XHit := A.X + TParam * (B.X - A.X);
+        if (XHit >= MA.X - 1e-4) and (XHit < BestX - 1e-4) then
+        begin
+          BestX := XHit;
+          BestEdgeA := I;
+          BestEdgeB := J;
+          HasEdge := True;
+        end;
+      end;
+    end;
+
+    if not HasEdge then
+      BestRIdx := 0
+    else
+    begin
+      HitPt := Pt2(BestX, MA.Y);
+      A := CombinedVerts[Ring[BestEdgeA]];
+      B := CombinedVerts[Ring[BestEdgeB]];
+      if A.X >= B.X then PIdx := BestEdgeA else PIdx := BestEdgeB;
+      P := CombinedVerts[Ring[PIdx]];
+
+      HasReflex := False;
+      BestTan := 1e30; BestD2 := 1e30; Chosen := PIdx;
+      for K := 0 to High(Ring) do
+      begin
+        Q := CombinedVerts[Ring[K]];
+        if Ring[K] = Ring[PIdx] then Continue;
+        Prev := CombinedVerts[Ring[(K + Length(Ring) - 1) mod Length(Ring)]];
+        Next := CombinedVerts[Ring[(K + 1) mod Length(Ring)]];
+        if Cross2D(Prev, Q, Next) > 1e-4 then Continue;
+        if not PtInTriSimple(Q, MA, HitPt, P) then Continue;
+        if not InConeSimple(Prev, Q, Next, MA) then Continue;
+        DX := Max(0.0, Q.X - MA.X);
+        DY := Abs(Q.Y - MA.Y);
+        if DX > 1e-6 then TanV := DY / DX else TanV := 1e30;
+        D2 := (Q.X - MA.X) * (Q.X - MA.X) + (Q.Y - MA.Y) * (Q.Y - MA.Y);
+        if (not HasReflex) or (TanV < BestTan - 1e-6) or ((Abs(TanV - BestTan) <= 1e-6) and (D2 < BestD2)) then
+        begin
+          HasReflex := True;
+          BestTan := TanV;
+          BestD2 := D2;
+          Chosen := K;
+        end;
+      end;
+      BestRIdx := Chosen;
+    end;
+
+    HoleLen := Length(HolesMeta[HIdx].VertIndices);
+    SetLength(Splice, HoleLen + 2);
+    for K := 0 to HoleLen do
+      Splice[K] := HolesMeta[HIdx].VertIndices[(HolesMeta[HIdx].RightmostPos + K) mod HoleLen];
+    Splice[HoleLen + 1] := Ring[BestRIdx];
+    SpliceIntoRing(BestRIdx, Splice);
+  end;
+
+  SetLength(StitchedPts, Length(Ring));
+  for I := 0 to High(Ring) do
+    StitchedPts[I] := CombinedVerts[Ring[I]];
+  StitchedTris := TriangulatePolygon(StitchedPts);
+  SetLength(Result, Length(StitchedTris));
+  for I := 0 to High(StitchedTris) do
+  begin
+    Result[I].I0 := Ring[StitchedTris[I].I0];
+    Result[I].I1 := Ring[StitchedTris[I].I1];
+    Result[I].I2 := Ring[StitchedTris[I].I2];
+    Result[I].AaMask := StitchedTris[I].AaMask;
+  end;
 end;
 
 function SvgPathNew: TSvgPath;
@@ -746,9 +973,33 @@ begin
   if Length(Points) < 3 then Exit;
   N := Length(S.Ops);
   SetLength(S.Ops, N + 1);
+  S.Ops[N] := Default(TShapeOp);
   S.Ops[N].Kind := sokFill;
   SetLength(S.Ops[N].Points, Length(Points));
   for I := 0 to High(Points) do S.Ops[N].Points[I] := Points[I];
+  S.Ops[N].Closed := True;
+  S.Ops[N].Color := C;
+end;
+
+procedure ShapeAddFillWithHoles(var S: TShape; const Outer: array of TPoint2f;
+  const Holes: array of TPoint2fArray; const C: TShapeColor);
+var
+  N, I, K: Integer;
+begin
+  if Length(Outer) < 3 then Exit;
+  N := Length(S.Ops);
+  SetLength(S.Ops, N + 1);
+  S.Ops[N] := Default(TShapeOp);
+  S.Ops[N].Kind := sokFill;
+  SetLength(S.Ops[N].Points, Length(Outer));
+  for I := 0 to High(Outer) do S.Ops[N].Points[I] := Outer[I];
+  SetLength(S.Ops[N].Holes, Length(Holes));
+  for I := 0 to High(Holes) do
+  begin
+    SetLength(S.Ops[N].Holes[I], Length(Holes[I]));
+    for K := 0 to High(Holes[I]) do
+      S.Ops[N].Holes[I][K] := Holes[I][K];
+  end;
   S.Ops[N].Closed := True;
   S.Ops[N].Color := C;
 end;

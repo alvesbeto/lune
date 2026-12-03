@@ -52,6 +52,17 @@ type
     GapCol: Single;
     FlexGrow: Single;
     FlexShrink: Single;
+    FlexWrap: Boolean;
+    GridColumns: Integer;
+    GridTemplateCols: array of Single; { >0 = px, <0 = Abs(v) fr }
+  end;
+
+  TSingleArray = array of Single;
+
+  TMeasureCacheSlot = record
+    Valid: Boolean;
+    AvailW, AvailH: Single;
+    OutW, OutH: Single;
   end;
 
   { 32-byte unrounded box geometry matching rune_taffy::BoxLayout }
@@ -71,6 +82,8 @@ type
     MeasureUser: Pointer;
     IntrinsicW: Single;
     IntrinsicH: Single;
+    Cache: array[0..8] of TMeasureCacheSlot;
+    CacheNext: Integer;
   end;
 
   TLuniLayoutStore = class
@@ -98,7 +111,65 @@ function EdgesZero: TEdges;
 function EdgesAll(V: Single): TEdges;
 function DefaultCompactStyle: TCompactStyle;
 
+procedure SetGridTemplateCols(var St: TCompactStyle; const Tracks: array of Single);
+function ResolveGridTrackWidths(const St: TCompactStyle; InnerAvailW: Single): TSingleArray;
+
 implementation
+
+procedure SetGridTemplateCols(var St: TCompactStyle; const Tracks: array of Single);
+var
+  I: Integer;
+begin
+  SetLength(St.GridTemplateCols, Length(Tracks));
+  for I := 0 to High(Tracks) do
+    St.GridTemplateCols[I] := Tracks[I];
+  St.GridColumns := Length(Tracks);
+end;
+
+function ResolveGridTrackWidths(const St: TCompactStyle; InnerAvailW: Single): TSingleArray;
+var
+  Cols, I: Integer;
+  FixedSum, FrSum, RemW, GapsW, EqualW: Single;
+begin
+  Cols := Length(St.GridTemplateCols);
+  if Cols > 0 then
+  begin
+    SetLength(Result, Cols);
+    GapsW := St.GapCol * Max(0, Cols - 1);
+    FixedSum := 0.0;
+    FrSum := 0.0;
+    for I := 0 to Cols - 1 do
+    begin
+      if St.GridTemplateCols[I] >= 0.0 then
+        FixedSum := FixedSum + St.GridTemplateCols[I]
+      else
+        FrSum := FrSum + Abs(St.GridTemplateCols[I]);
+    end;
+    if InnerAvailW > 0.0 then
+      RemW := Max(0.0, InnerAvailW - GapsW - FixedSum)
+    else
+      RemW := 0.0;
+    for I := 0 to Cols - 1 do
+    begin
+      if St.GridTemplateCols[I] >= 0.0 then
+        Result[I] := St.GridTemplateCols[I]
+      else if FrSum > 1e-6 then
+        Result[I] := RemW * (Abs(St.GridTemplateCols[I]) / FrSum)
+      else
+        Result[I] := 0.0;
+    end;
+    Exit;
+  end;
+
+  Cols := Max(1, St.GridColumns);
+  SetLength(Result, Cols);
+  if InnerAvailW > 0.0 then
+    EqualW := Max(0.0, (InnerAvailW - St.GapCol * Max(0, Cols - 1)) / Cols)
+  else
+    EqualW := 0.0;
+  for I := 0 to Cols - 1 do
+    Result[I] := EqualW;
+end;
 
 function DimAuto: TDim;
 begin
@@ -241,10 +312,11 @@ var
   St: TCompactStyle;
   HasW, HasH: Boolean;
   ExplW, ExplH, PadW, PadH, InnerAvailW, InnerAvailH: Single;
-  I, RelCount: Integer;
+  I, RelCount, ColIdx, LineCount, NumCols, CacheIdx: Integer;
   Cid: TSlotId;
   CSt: TCompactStyle;
-  CW, CH, MainSum, CrossMax, Gap: Single;
+  CW, CH, MainSum, CrossMax, Gap, ColW, CurLineW, LineMaxH, TotalWrapH, MaxLineW: Single;
+  TrackWs: TSingleArray;
 begin
   St := FSlots[Id].Style;
   if St.Display = dmNone then
@@ -253,6 +325,17 @@ begin
     H := 0.0;
     Exit;
   end;
+
+  { Check 9-slot measure cache }
+  for CacheIdx := 0 to 8 do
+    if FSlots[Id].Cache[CacheIdx].Valid and
+       (Abs(FSlots[Id].Cache[CacheIdx].AvailW - AvailW) < 1e-4) and
+       (Abs(FSlots[Id].Cache[CacheIdx].AvailH - AvailH) < 1e-4) then
+    begin
+      W := FSlots[Id].Cache[CacheIdx].OutW;
+      H := FSlots[Id].Cache[CacheIdx].OutH;
+      Exit;
+    end;
 
   PadW := St.Padding.Left + St.Padding.Right;
   PadH := St.Padding.Top + St.Padding.Bottom;
@@ -278,6 +361,86 @@ begin
   begin
     W := PadW;
     H := PadH;
+  end
+  else if (St.GridColumns > 0) or (Length(St.GridTemplateCols) > 0) then
+  begin
+    TrackWs := ResolveGridTrackWidths(St, InnerAvailW);
+    NumCols := Length(TrackWs);
+    TotalWrapH := 0.0;
+    LineMaxH := 0.0;
+    ColIdx := 0;
+    RelCount := 0;
+    for I := 0 to High(FSlots[Id].Children) do
+    begin
+      Cid := FSlots[Id].Children[I];
+      CSt := FSlots[Cid].Style;
+      if (CSt.Display = dmNone) or (CSt.Position = pmAbsolute) then Continue;
+      ColW := TrackWs[ColIdx];
+      MeasureSubtree(Cid, ColW, InnerAvailH, CW, CH);
+      LineMaxH := Max(LineMaxH, CH + CSt.Margin.Top + CSt.Margin.Bottom);
+      Inc(ColIdx);
+      Inc(RelCount);
+      if ColIdx >= NumCols then
+      begin
+        if TotalWrapH > 0.0 then TotalWrapH := TotalWrapH + St.GapRow;
+        TotalWrapH := TotalWrapH + LineMaxH;
+        LineMaxH := 0.0;
+        ColIdx := 0;
+      end;
+    end;
+    if ColIdx > 0 then
+    begin
+      if TotalWrapH > 0.0 then TotalWrapH := TotalWrapH + St.GapRow;
+      TotalWrapH := TotalWrapH + LineMaxH;
+    end;
+    if InnerAvailW > 0.0 then W := InnerAvailW + PadW
+    else
+    begin
+      W := St.GapCol * Max(0, NumCols - 1) + PadW;
+      for I := 0 to NumCols - 1 do W := W + TrackWs[I];
+    end;
+    H := TotalWrapH + PadH;
+  end
+  else if St.FlexWrap and (St.FlexDirection = fdRow) then
+  begin
+    CurLineW := 0.0;
+    LineMaxH := 0.0;
+    TotalWrapH := 0.0;
+    MaxLineW := 0.0;
+    LineCount := 0;
+    for I := 0 to High(FSlots[Id].Children) do
+    begin
+      Cid := FSlots[Id].Children[I];
+      CSt := FSlots[Cid].Style;
+      if (CSt.Display = dmNone) or (CSt.Position = pmAbsolute) then Continue;
+      MeasureSubtree(Cid, InnerAvailW, InnerAvailH, CW, CH);
+      CW := CW + CSt.Margin.Left + CSt.Margin.Right;
+      CH := CH + CSt.Margin.Top + CSt.Margin.Bottom;
+      if (LineCount > 0) and (InnerAvailW > 0.0) and (CurLineW + St.GapCol + CW > InnerAvailW + 0.5) then
+      begin
+        if TotalWrapH > 0.0 then TotalWrapH := TotalWrapH + St.GapRow;
+        TotalWrapH := TotalWrapH + LineMaxH;
+        MaxLineW := Max(MaxLineW, CurLineW);
+        CurLineW := CW;
+        LineMaxH := CH;
+        LineCount := 1;
+      end
+      else
+      begin
+        if LineCount > 0 then CurLineW := CurLineW + St.GapCol;
+        CurLineW := CurLineW + CW;
+        LineMaxH := Max(LineMaxH, CH);
+        Inc(LineCount);
+      end;
+    end;
+    if LineCount > 0 then
+    begin
+      if TotalWrapH > 0.0 then TotalWrapH := TotalWrapH + St.GapRow;
+      TotalWrapH := TotalWrapH + LineMaxH;
+      MaxLineW := Max(MaxLineW, CurLineW);
+    end;
+    W := MaxLineW + PadW;
+    H := TotalWrapH + PadH;
   end
   else
   begin
@@ -328,6 +491,13 @@ begin
   H := ClampMinMax(H, St.MinHeight, St.MaxHeight, AvailH);
   FSlots[Id].IntrinsicW := W;
   FSlots[Id].IntrinsicH := H;
+  CacheIdx := FSlots[Id].CacheNext;
+  FSlots[Id].Cache[CacheIdx].Valid := True;
+  FSlots[Id].Cache[CacheIdx].AvailW := AvailW;
+  FSlots[Id].Cache[CacheIdx].AvailH := AvailH;
+  FSlots[Id].Cache[CacheIdx].OutW := W;
+  FSlots[Id].Cache[CacheIdx].OutH := H;
+  FSlots[Id].CacheNext := (CacheIdx + 1) mod 9;
 end;
 
 procedure TLuniLayoutStore.LayoutSubtree(Id: TSlotId; X, Y, W, H: Single);
@@ -340,6 +510,9 @@ var
   Cid: TSlotId;
   CW, CH, Gap, TotalBaseMain, FreeSpace, TotalGrow, TotalShrink, ShrinkScaled: Single;
   StartOffset, StepGap, CursorMain, ChildX, ChildY, ChildW, ChildH: Single;
+  ColW, CursorX, CursorY, RowMaxH: Single;
+  ColIdx, RowStartIdx, LineCount, J, NumCols: Integer;
+  RowHs, TrackWs: TSingleArray;
   EffAlign: TAlignMode;
   HasCW, HasCH: Boolean;
 begin
@@ -363,6 +536,113 @@ begin
   InnerW := Max(0.0, W - PadL - PadR);
   InnerH := Max(0.0, H - PadT - PadB);
 
+  if (St.GridColumns > 0) or (Length(St.GridTemplateCols) > 0) then
+  begin
+    TrackWs := ResolveGridTrackWidths(St, InnerW);
+    NumCols := Length(TrackWs);
+    SetLength(RelIdx, N);
+    SetLength(RowHs, N);
+    RelCount := 0;
+    ColIdx := 0;
+    for I := 0 to N - 1 do
+    begin
+      Cid := FSlots[Id].Children[I];
+      CSt := FSlots[Cid].Style;
+      if CSt.Display = dmNone then begin LayoutSubtree(Cid, 0, 0, 0, 0); Continue; end;
+      if CSt.Position = pmAbsolute then Continue;
+      ColW := TrackWs[ColIdx];
+      MeasureSubtree(Cid, ColW, InnerH, CW, CH);
+      RelIdx[RelCount] := I;
+      RowHs[RelCount] := CH;
+      Inc(RelCount);
+      ColIdx := (ColIdx + 1) mod NumCols;
+    end;
+    CursorY := PadT;
+    I := 0;
+    while I < RelCount do
+    begin
+      RowMaxH := 0.0;
+      RowStartIdx := I;
+      ColIdx := 0;
+      while (ColIdx < NumCols) and (I < RelCount) do
+      begin
+        RowMaxH := Max(RowMaxH, RowHs[I]);
+        Inc(ColIdx);
+        Inc(I);
+      end;
+      CursorX := PadL;
+      for ColIdx := 0 to (I - RowStartIdx) - 1 do
+      begin
+        Cid := FSlots[Id].Children[RelIdx[RowStartIdx + ColIdx]];
+        CSt := FSlots[Cid].Style;
+        ColW := TrackWs[ColIdx];
+        ChildX := CursorX + CSt.Margin.Left;
+        ChildY := CursorY + CSt.Margin.Top;
+        ChildW := Max(0.0, ColW - CSt.Margin.Left - CSt.Margin.Right);
+        ChildH := RowHs[RowStartIdx + ColIdx];
+        LayoutSubtree(Cid, ChildX, ChildY, ChildW, ChildH);
+        CursorX := CursorX + ColW + St.GapCol;
+      end;
+      CursorY := CursorY + RowMaxH + St.GapRow;
+    end;
+    { Still position absolute children below }
+    RelCount := 0;
+  end
+  else if St.FlexWrap and (St.FlexDirection = fdRow) then
+  begin
+    SetLength(RelIdx, N);
+    SetLength(BaseMain, N);
+    SetLength(BaseCross, N);
+    RelCount := 0;
+    for I := 0 to N - 1 do
+    begin
+      Cid := FSlots[Id].Children[I];
+      CSt := FSlots[Cid].Style;
+      if CSt.Display = dmNone then begin LayoutSubtree(Cid, 0, 0, 0, 0); Continue; end;
+      if CSt.Position = pmAbsolute then Continue;
+      MeasureSubtree(Cid, InnerW, InnerH, CW, CH);
+      RelIdx[RelCount] := I;
+      BaseMain[RelCount] := CW;
+      BaseCross[RelCount] := CH;
+      Inc(RelCount);
+    end;
+    CursorY := PadT;
+    I := 0;
+    while I < RelCount do
+    begin
+      RowStartIdx := I;
+      CursorX := 0.0;
+      RowMaxH := 0.0;
+      LineCount := 0;
+      while I < RelCount do
+      begin
+        Cid := FSlots[Id].Children[RelIdx[I]];
+        CSt := FSlots[Cid].Style;
+        ChildW := BaseMain[I] + CSt.Margin.Left + CSt.Margin.Right;
+        if (LineCount > 0) and (CursorX + St.GapCol + ChildW > InnerW + 0.5) then Break;
+        if LineCount > 0 then CursorX := CursorX + St.GapCol;
+        CursorX := CursorX + ChildW;
+        RowMaxH := Max(RowMaxH, BaseCross[I] + CSt.Margin.Top + CSt.Margin.Bottom);
+        Inc(LineCount);
+        Inc(I);
+      end;
+      CursorX := PadL;
+      for J := RowStartIdx to I - 1 do
+      begin
+        Cid := FSlots[Id].Children[RelIdx[J]];
+        CSt := FSlots[Cid].Style;
+        ChildX := CursorX + CSt.Margin.Left;
+        ChildY := CursorY + CSt.Margin.Top;
+        LayoutSubtree(Cid, ChildX, ChildY, BaseMain[J], BaseCross[J]);
+        CursorX := CursorX + BaseMain[J] + CSt.Margin.Left + CSt.Margin.Right + St.GapCol;
+      end;
+      CursorY := CursorY + RowMaxH + St.GapRow;
+    end;
+    RelCount := 0;
+  end;
+
+  if not ((St.GridColumns > 0) or (Length(St.GridTemplateCols) > 0) or (St.FlexWrap and (St.FlexDirection = fdRow))) then
+  begin
   SetLength(RelIdx, N);
   SetLength(BaseMain, N);
   SetLength(BaseCross, N);
@@ -528,6 +808,7 @@ begin
     end;
 
     LayoutSubtree(Cid, ChildX, ChildY, ChildW, ChildH);
+  end;
   end;
 
   { Position absolute children relative to parent padding box }

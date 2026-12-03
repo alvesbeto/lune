@@ -10,8 +10,8 @@ unit luni_text;
 interface
 
 uses
-  SysUtils, Classes, Math, ctypes, freetypehdyn, libfontconfig,
-  luni_core_tok, luni_image_shelf, luni_text_layout;
+  SysUtils, Classes, Math, ctypes, dynlibs, freetypehdyn, libfontconfig,
+  luni_core_color, luni_core_tok, luni_image_shelf, luni_text_layout, luni_text_bidi;
 
 const
   GLYPH_ATLAS_SIZE = 1024;
@@ -20,6 +20,7 @@ const
 type
   TGlyphEntry = record
     Valid: Boolean;
+    IsGlyphId: Boolean;
     CodePoint: LongWord;
     PixelSize: Word;
     IsMono: Boolean;
@@ -44,9 +45,62 @@ type
     Glyphs: array of TPositionedGlyph;
   end;
 
+  TRichTextSpan = record
+    Text: string;
+    Style: TLuniTextStyle;
+    Color: TColorLuni;
+    Underline: Boolean;
+  end;
+
+  TPositionedSpanGlyph = record
+    Glyph: TPositionedGlyph;
+    Color: TColorLuni;
+    Underline: Boolean;
+  end;
+
+  TPositionedRichText = record
+    Width: Single;
+    Height: Single;
+    Glyphs: array of TPositionedSpanGlyph;
+  end;
+
+  THbGlyphInfo = packed record
+    CodePoint: cuint32;
+    Mask: cuint32;
+    Cluster: cuint32;
+    Var1: cuint32;
+    Var2: cuint32;
+  end;
+  PHbGlyphInfo = ^THbGlyphInfo;
+
+  THbGlyphPosition = packed record
+    XAdvance: cint32;
+    YAdvance: cint32;
+    XOffset: cint32;
+    YOffset: cint32;
+    Var1: cint32;
+  end;
+  PHbGlyphPosition = ^THbGlyphPosition;
+
   TLuniTextSystem = class
   private
     FFtReady: Boolean;
+    FFtDynLib: TLibHandle;
+    FFtLoadGlyph: function(Face: PFT_Face; GlyphIdx: cuint; LoadFlags: cint32): cint; cdecl;
+    FHarfBuzzReady: Boolean;
+    FHarfBuzzShapingReady: Boolean;
+    FHarfBuzzVer: string;
+    FHarfBuzzLib: TLibHandle;
+    FHbBufCreate: function: Pointer; cdecl;
+    FHbBufDestroy: procedure(Buf: Pointer); cdecl;
+    FHbBufAddUtf8: procedure(Buf: Pointer; const Text: PAnsiChar; TextLen: cint; ItemOffset: cuint; ItemLen: cint); cdecl;
+    FHbBufSetDir: procedure(Buf: Pointer; Dir: cint); cdecl;
+    FHbBufGuessSeg: procedure(Buf: Pointer); cdecl;
+    FHbFtFontCreate: function(Face: PFT_Face; DestroyCb: Pointer): Pointer; cdecl;
+    FHbFontDestroy: procedure(Font: Pointer); cdecl;
+    FHbShape: procedure(Font, Buf, Features: Pointer; NumFeatures: cuint); cdecl;
+    FHbBufGetInfos: function(Buf: Pointer; out Len: cuint): PHbGlyphInfo; cdecl;
+    FHbBufGetPositions: function(Buf: Pointer; out Len: cuint): PHbGlyphPosition; cdecl;
     FFtLib: PFT_Library;
     FSansFace: PFT_Face;
     FMonoFace: PFT_Face;
@@ -57,8 +111,9 @@ type
     function ResolveSystemFont(const PatternStr: string): string;
     function LoadFace(const Path: string): PFT_Face;
     function SelectFace(const Style: TLuniTextStyle): PFT_Face;
-    function FindGlyph(CP: LongWord; PxSize: Word; IsMono, IsBold: Boolean): Integer;
+    function FindGlyph(CP: LongWord; PxSize: Word; IsMono, IsBold, IsGlyphId: Boolean): Integer;
     function RasterizeGlyph(CP: LongWord; const Style: TLuniTextStyle; Scale: Single): Integer;
+    function RasterizeGlyphById(GlyphId: LongWord; const Style: TLuniTextStyle; Scale: Single): Integer;
   public
     constructor Create;
     destructor Destroy; override;
@@ -66,12 +121,20 @@ type
     function MeasureText(const Text: string; const Style: TLuniTextStyle; MaxWidth: Single = -1.0): TTextLayoutResult;
     function LayoutPositioned(const Text: string; const Style: TLuniTextStyle;
       Scale: Single; MaxWidth: Single = -1.0): TPositionedText;
+    function LayoutRichSpans(const Spans: array of TRichTextSpan; Scale: Single): TPositionedRichText;
+    function CaretOffsetAtX(const Text: string; const Style: TLuniTextStyle; TargetX: Single; Scale: Single = 1.0): Integer;
     function GetGlyph(Idx: Integer): TGlyphEntry;
     function GlyphCount: Integer;
     function SampleAtlasR8(X, Y: Integer): Byte;
     property FreeTypeReady: Boolean read FFtReady;
+    property HasHarfBuzz: Boolean read FHarfBuzzReady;
+    property HarfBuzzShapingReady: Boolean read FHarfBuzzShapingReady;
+    property HarfBuzzVersion: string read FHarfBuzzVer;
     property AtlasR8: TBytes read FAtlasR8;
   end;
+
+function RichSpan(const Text: string; const Style: TLuniTextStyle; const Color: TColorLuni;
+  Underline: Boolean = False): TRichTextSpan;
 
 implementation
 
@@ -91,8 +154,11 @@ begin
 end;
 
 constructor TLuniTextSystem.Create;
+type
+  THbVersionStringFn = function: PAnsiChar; cdecl;
 var
   SansPath, MonoPath, BoldPath: string;
+  HbVerFn: Pointer;
 begin
   inherited Create;
   FShelves := TShelves.Create(GLYPH_ATLAS_SIZE);
@@ -101,10 +167,45 @@ begin
   SetLength(FGlyphs, 0);
 
   FFtReady := False;
+  FFtDynLib := NilHandle;
+  FFtLoadGlyph := nil;
+  FHarfBuzzReady := False;
+  FHarfBuzzShapingReady := False;
+  FHarfBuzzVer := '';
+  FHarfBuzzLib := NilHandle;
   FFtLib := nil;
   FSansFace := nil;
   FMonoFace := nil;
   FBoldFace := nil;
+
+  FHarfBuzzLib := LoadLibrary('libharfbuzz.so.0');
+  if FHarfBuzzLib <> NilHandle then
+  begin
+    FHarfBuzzReady := True;
+    HbVerFn := GetProcedureAddress(FHarfBuzzLib, 'hb_version_string');
+    if HbVerFn <> nil then
+      FHarfBuzzVer := string(THbVersionStringFn(HbVerFn)());
+    Pointer(FHbBufCreate) := GetProcedureAddress(FHarfBuzzLib, 'hb_buffer_create');
+    Pointer(FHbBufDestroy) := GetProcedureAddress(FHarfBuzzLib, 'hb_buffer_destroy');
+    Pointer(FHbBufAddUtf8) := GetProcedureAddress(FHarfBuzzLib, 'hb_buffer_add_utf8');
+    Pointer(FHbBufSetDir) := GetProcedureAddress(FHarfBuzzLib, 'hb_buffer_set_direction');
+    Pointer(FHbBufGuessSeg) := GetProcedureAddress(FHarfBuzzLib, 'hb_buffer_guess_segment_properties');
+    Pointer(FHbFtFontCreate) := GetProcedureAddress(FHarfBuzzLib, 'hb_ft_font_create');
+    Pointer(FHbFontDestroy) := GetProcedureAddress(FHarfBuzzLib, 'hb_font_destroy');
+    Pointer(FHbShape) := GetProcedureAddress(FHarfBuzzLib, 'hb_shape');
+    Pointer(FHbBufGetInfos) := GetProcedureAddress(FHarfBuzzLib, 'hb_buffer_get_glyph_infos');
+    Pointer(FHbBufGetPositions) := GetProcedureAddress(FHarfBuzzLib, 'hb_buffer_get_glyph_positions');
+  end;
+
+  FFtDynLib := LoadLibrary('libfreetype.so.6');
+  if FFtDynLib <> NilHandle then
+    Pointer(FFtLoadGlyph) := GetProcedureAddress(FFtDynLib, 'FT_Load_Glyph');
+
+  FHarfBuzzShapingReady := FHarfBuzzReady and Assigned(FFtLoadGlyph) and
+    Assigned(FHbBufCreate) and Assigned(FHbBufDestroy) and Assigned(FHbBufAddUtf8) and
+    Assigned(FHbBufSetDir) and Assigned(FHbBufGuessSeg) and Assigned(FHbFtFontCreate) and
+    Assigned(FHbFontDestroy) and Assigned(FHbShape) and Assigned(FHbBufGetInfos) and
+    Assigned(FHbBufGetPositions);
 
   try
     if TryInitializeFreetype('libfreetype.so.6') > 0 then
@@ -128,6 +229,16 @@ end;
 
 destructor TLuniTextSystem.Destroy;
 begin
+  if FFtDynLib <> NilHandle then
+  begin
+    UnloadLibrary(FFtDynLib);
+    FFtDynLib := NilHandle;
+  end;
+  if FHarfBuzzLib <> NilHandle then
+  begin
+    UnloadLibrary(FHarfBuzzLib);
+    FHarfBuzzLib := NilHandle;
+  end;
   FShelves.Free;
   inherited Destroy;
 end;
@@ -185,12 +296,12 @@ begin
   Result := FSansFace;
 end;
 
-function TLuniTextSystem.FindGlyph(CP: LongWord; PxSize: Word; IsMono, IsBold: Boolean): Integer;
+function TLuniTextSystem.FindGlyph(CP: LongWord; PxSize: Word; IsMono, IsBold, IsGlyphId: Boolean): Integer;
 var
   I: Integer;
 begin
   for I := 0 to High(FGlyphs) do
-    if FGlyphs[I].Valid and (FGlyphs[I].CodePoint = CP) and
+    if FGlyphs[I].Valid and (FGlyphs[I].IsGlyphId = IsGlyphId) and (FGlyphs[I].CodePoint = CP) and
        (FGlyphs[I].PixelSize = PxSize) and (FGlyphs[I].IsMono = IsMono) and
        (FGlyphs[I].IsBold = IsBold) then
       Exit(I);
@@ -212,7 +323,7 @@ begin
   IsMono := Style.Family in [lfMono, lfSystemMono];
   IsBold := Style.Weight >= 550.0;
 
-  Idx := FindGlyph(CP, PxSize, IsMono, IsBold);
+  Idx := FindGlyph(CP, PxSize, IsMono, IsBold, False);
   if Idx >= 0 then Exit(Idx);
 
   Face := SelectFace(Style);
@@ -221,6 +332,7 @@ begin
     { Fallback entry without FreeType }
     Entry := Default(TGlyphEntry);
     Entry.Valid := True;
+    Entry.IsGlyphId := False;
     Entry.CodePoint := CP;
     Entry.PixelSize := PxSize;
     Entry.IsMono := IsMono;
@@ -248,7 +360,72 @@ begin
 
   Entry := Default(TGlyphEntry);
   Entry.Valid := True;
+  Entry.IsGlyphId := False;
   Entry.CodePoint := CP;
+  Entry.PixelSize := PxSize;
+  Entry.IsMono := IsMono;
+  Entry.IsBold := IsBold;
+  Entry.Width := BW;
+  Entry.Height := BH;
+  Entry.BearingX := Slot^.bitmap_left;
+  Entry.BearingY := Slot^.bitmap_top;
+  Entry.AdvanceX := (Slot^.advance.x / 64.0) + Style.Tracking * Scale;
+
+  if (BW > 0) and (BH > 0) and (SrcBuf <> nil) then
+  begin
+    if FShelves.AllocShelf(LongWord(BW + 2), LongWord(BH + 2), AX, AY) then
+    begin
+      Entry.AtlasX := AX + 1;
+      Entry.AtlasY := AY + 1;
+      for Row := 0 to BH - 1 do
+        for Col := 0 to BW - 1 do
+          FAtlasR8[(Entry.AtlasY + LongWord(Row)) * GLYPH_ATLAS_SIZE + Entry.AtlasX + LongWord(Col)] :=
+            SrcBuf[Row * Pitch + Col];
+    end;
+  end;
+
+  Idx := Length(FGlyphs);
+  SetLength(FGlyphs, Idx + 1);
+  FGlyphs[Idx] := Entry;
+  Result := Idx;
+end;
+
+function TLuniTextSystem.RasterizeGlyphById(GlyphId: LongWord; const Style: TLuniTextStyle; Scale: Single): Integer;
+var
+  Face: PFT_Face;
+  PxSize: Word;
+  IsMono, IsBold: Boolean;
+  Idx, BW, BH, Pitch, Row, Col: Integer;
+  AX, AY: LongWord;
+  SrcBuf: PByte;
+  Slot: PFT_GlyphSlot;
+  Entry: TGlyphEntry;
+begin
+  PxSize := Max(6, Round(Style.Size * Scale));
+  IsMono := Style.Family in [lfMono, lfSystemMono];
+  IsBold := Style.Weight >= 550.0;
+
+  Idx := FindGlyph(GlyphId, PxSize, IsMono, IsBold, True);
+  if Idx >= 0 then Exit(Idx);
+
+  Face := SelectFace(Style);
+  if (not FFtReady) or (Face = nil) or (not Assigned(FFtLoadGlyph)) then
+    Exit(-1);
+
+  FT_Set_Pixel_Sizes(Face, 0, PxSize);
+  if FFtLoadGlyph(Face, cuint(GlyphId), FT_LOAD_RENDER) <> 0 then
+    Exit(-1);
+
+  Slot := Face^.glyph;
+  BW := Slot^.bitmap.width;
+  BH := Slot^.bitmap.rows;
+  Pitch := Abs(Slot^.bitmap.pitch);
+  SrcBuf := PByte(Slot^.bitmap.buffer);
+
+  Entry := Default(TGlyphEntry);
+  Entry.Valid := True;
+  Entry.IsGlyphId := True;
+  Entry.CodePoint := GlyphId;
   Entry.PixelSize := PxSize;
   Entry.IsMono := IsMono;
   Entry.IsBold := IsBold;
@@ -301,14 +478,23 @@ end;
 
 function TLuniTextSystem.LayoutPositioned(const Text: string; const Style: TLuniTextStyle;
   Scale: Single; MaxWidth: Single): TPositionedText;
+const
+  HB_DIR_LTR = 4;
+  HB_DIR_RTL = 5;
 var
   Layout: TTextLayoutResult;
-  LIdx, PosIdx, GCount: Integer;
+  LIdx, PosIdx, GCount, K: Integer;
   CP: LongWord;
-  GIdx: Integer;
-  CursorX, BaselineY, LH, AscentPx: Single;
+  GIdx, HbDir: Integer;
+  CursorX, CursorY, BaselineY, LH, AscentPx: Single;
   Face: PFT_Face;
   Entry: TGlyphEntry;
+  HbBuf, HbFont: Pointer;
+  HbLen: cuint;
+  Infos: PHbGlyphInfo;
+  Posns: PHbGlyphPosition;
+  LineStr: string;
+  HasStrong: Boolean;
 begin
   Result := Default(TPositionedText);
   Layout := MeasureText(Text, Style, MaxWidth);
@@ -329,6 +515,65 @@ begin
   Result.Ascent := AscentPx;
 
   GCount := 0;
+  if FHarfBuzzShapingReady and FFtReady and (Face <> nil) then
+  begin
+    HbFont := FHbFtFontCreate(Face, nil);
+    if HbFont <> nil then
+    try
+      for LIdx := 0 to High(Layout.Lines) do
+      begin
+        LineStr := Layout.Lines[LIdx].Text;
+        if LineStr = '' then Continue;
+        CursorX := 0.0;
+        CursorY := 0.0;
+        BaselineY := LIdx * LH + (LH - Style.Size * Scale) * 0.5 + AscentPx;
+        HbBuf := FHbBufCreate();
+        if HbBuf <> nil then
+        try
+          FHbBufAddUtf8(HbBuf, PAnsiChar(AnsiString(LineStr)), Length(LineStr), 0, Length(LineStr));
+          if FirstStrongDirection(LineStr, False, HasStrong) = ldRtl then
+            HbDir := HB_DIR_RTL
+          else
+            HbDir := HB_DIR_LTR;
+          FHbBufSetDir(HbBuf, HbDir);
+          FHbBufGuessSeg(HbBuf);
+          FHbShape(HbFont, HbBuf, nil, 0);
+          HbLen := 0;
+          Infos := FHbBufGetInfos(HbBuf, HbLen);
+          Posns := FHbBufGetPositions(HbBuf, HbLen);
+          for K := 0 to Integer(HbLen) - 1 do
+          begin
+            GIdx := RasterizeGlyphById(Infos[K].CodePoint, Style, Scale);
+            if GIdx >= 0 then
+            begin
+              Entry := FGlyphs[GIdx];
+              if (Entry.Width > 0) and (Entry.Height > 0) then
+              begin
+                SetLength(Result.Glyphs, GCount + 1);
+                Result.Glyphs[GCount].EntryIdx := GIdx;
+                Result.Glyphs[GCount].CodePoint := Infos[K].CodePoint;
+                Result.Glyphs[GCount].X := CursorX + (Posns[K].XOffset / 64.0) + Entry.BearingX;
+                Result.Glyphs[GCount].Y := BaselineY - (Posns[K].YOffset / 64.0) - Entry.BearingY;
+                Result.Glyphs[GCount].W := Entry.Width;
+                Result.Glyphs[GCount].H := Entry.Height;
+                Inc(GCount);
+              end;
+              CursorX := CursorX + (Posns[K].XAdvance / 64.0) + Style.Tracking * Scale;
+              CursorY := CursorY + (Posns[K].YAdvance / 64.0);
+            end
+            else
+              CursorX := CursorX + Style.Size * 0.56 * Scale;
+          end;
+        finally
+          FHbBufDestroy(HbBuf);
+        end;
+      end;
+      Exit;
+    finally
+      FHbFontDestroy(HbFont);
+    end;
+  end;
+
   for LIdx := 0 to High(Layout.Lines) do
   begin
     CursorX := 0.0;
@@ -357,6 +602,70 @@ begin
         CursorX := CursorX + Style.Size * 0.56 * Scale;
     end;
   end;
+end;
+
+function TLuniTextSystem.CaretOffsetAtX(const Text: string; const Style: TLuniTextStyle;
+  TargetX: Single; Scale: Single): Integer;
+var
+  PosIdx, PrevIdx: Integer;
+  CP: LongWord;
+  CurX, Adv, MidX: Single;
+begin
+  Result := 0;
+  if (Text = '') or (TargetX <= 0.0) then Exit(0);
+  CurX := 0.0;
+  PosIdx := 1;
+  while PosIdx <= Length(Text) do
+  begin
+    PrevIdx := PosIdx - 1;
+    if not NextUtf8CodePoint(Text, PosIdx, CP) then Break;
+    Adv := GlyphAdvance(CP, Style, Scale);
+    MidX := CurX + Adv * 0.5;
+    if TargetX < MidX then
+      Exit(PrevIdx);
+    CurX := CurX + Adv;
+    Result := PosIdx - 1;
+  end;
+end;
+
+function RichSpan(const Text: string; const Style: TLuniTextStyle; const Color: TColorLuni;
+  Underline: Boolean): TRichTextSpan;
+begin
+  Result.Text := Text;
+  Result.Style := Style;
+  Result.Color := Color;
+  Result.Underline := Underline;
+end;
+
+function TLuniTextSystem.LayoutRichSpans(const Spans: array of TRichTextSpan;
+  Scale: Single): TPositionedRichText;
+var
+  I, K, GCount: Integer;
+  CurX, MaxH: Single;
+  Part: TPositionedText;
+begin
+  Result := Default(TPositionedRichText);
+  CurX := 0.0;
+  MaxH := 0.0;
+  GCount := 0;
+  for I := 0 to High(Spans) do
+  begin
+    if Spans[I].Text = '' then Continue;
+    Part := LayoutPositioned(Spans[I].Text, Spans[I].Style, Scale, -1.0);
+    for K := 0 to High(Part.Glyphs) do
+    begin
+      SetLength(Result.Glyphs, GCount + 1);
+      Result.Glyphs[GCount].Glyph := Part.Glyphs[K];
+      Result.Glyphs[GCount].Glyph.X := Result.Glyphs[GCount].Glyph.X + CurX;
+      Result.Glyphs[GCount].Color := Spans[I].Color;
+      Result.Glyphs[GCount].Underline := Spans[I].Underline;
+      Inc(GCount);
+    end;
+    CurX := CurX + Part.Width;
+    if Part.Height > MaxH then MaxH := Part.Height;
+  end;
+  Result.Width := CurX;
+  Result.Height := MaxH;
 end;
 
 function TLuniTextSystem.GetGlyph(Idx: Integer): TGlyphEntry;

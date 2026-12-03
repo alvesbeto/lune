@@ -1,0 +1,12 @@
+{"fn":"plural","args":["en-US",1],"ok":"one"}
+{"fn":"plural","args":["en-US",2],"ok":"other"}
+{"fn":"plural","args":["pl",2],"ok":"few"}
+{"fn":"plural","args":["ru",11],"ok":"many"}
+{"fn":"plural","args":["ar",0],"ok":"zero"}
+{"fn":"plural","args":["ar",2],"ok":"two"}
+{"fn":"integer","args":["en-US",1234567],"ok":"1,234,567"}
+{"fn":"integer","args":["de-DE",-42000],"ok":"-42.000"}
+{"fn":"decimal","args":["en-US",1.235,2],"ok":"1.24"}
+{"fn":"decimal","args":["de-DE",1234.5,2],"ok":"1.234,5"}
+{"fn":"list_and","args":["en-US",["a","b","c"]],"ok":"a, b, and c"}
+{"fn":"list_or","args":["de-DE",["a","b","c"]],"ok":"a, b oder c"}

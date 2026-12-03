@@ -9,26 +9,45 @@ interface
 
 uses
   SysUtils, Classes, Math, ctypes,
-  x, xlib, xutil, keysym, gl, glx,
-  luni_el, luni_runtime, luni_gpu_gl;
+  x, xlib, xutil, xatom, keysym, cursorfont, gl, glx,
+  luni_tx, luni_el, luni_runtime, luni_gpu_gl, luni_clipboard, luni_platform_dialogs;
 
 function RunX11Window(const Title: string; RT: TLuniRuntime; MaxFrames: Integer;
   out FramesRendered: Integer; out ErrMsg: string): Boolean;
 
 implementation
 
-function TranslateXKey(var KeyEv: TXKeyEvent): TLuniKeyEvent;
+type
+  TLuniXIM = Pointer;
+  TLuniXIC = Pointer;
+
+function c_setlocale(Category: cint; Locale: PAnsiChar): PAnsiChar; cdecl; external 'c' name 'setlocale';
+function XSetLocaleModifiers(ModifierList: PAnsiChar): PAnsiChar; cdecl; external 'X11';
+function XOpenIM(Display: PDisplay; Db: Pointer; ResName, ResClass: PAnsiChar): TLuniXIM; cdecl; external 'X11';
+function XCloseIM(Im: TLuniXIM): cint; cdecl; external 'X11';
+function XCreateIC(Im: TLuniXIM): TLuniXIC; cdecl; varargs; external 'X11';
+procedure XDestroyIC(Ic: TLuniXIC); cdecl; external 'X11';
+function XFilterEvent(Event: PXEvent; Win: TWindow): LongBool; cdecl; external 'X11';
+function Xutf8LookupString(Ic: TLuniXIC; Event: PXKeyPressedEvent; BufferReturn: PAnsiChar;
+  BytesBuffer: cint; KeySymReturn: PKeySym; StatusReturn: PStatus): cint; cdecl; external 'X11';
+
+function TranslateXKey(Xic: TLuniXIC; var KeyEv: TXKeyEvent): TLuniKeyEvent;
 var
-  Buf: array[0..31] of AnsiChar;
+  Buf: array[0..127] of AnsiChar;
   Len: cint;
   KS: TKeySym;
+  St: TStatus;
 begin
   Result := Default(TLuniKeyEvent);
   Result.Shift := (KeyEv.state and ShiftMask) <> 0;
   Result.Ctrl := (KeyEv.state and ControlMask) <> 0;
   Result.Alt := (KeyEv.state and Mod1Mask) <> 0;
   KS := 0;
-  Len := XLookupString(@KeyEv, @Buf[0], SizeOf(Buf) - 1, @KS, nil);
+  St := 0;
+  if Xic <> nil then
+    Len := Xutf8LookupString(Xic, @KeyEv, @Buf[0], SizeOf(Buf) - 1, @KS, @St)
+  else
+    Len := XLookupString(@KeyEv, @Buf[0], SizeOf(Buf) - 1, @KS, nil);
   if Len < 0 then Len := 0;
   Buf[Len] := #0;
   case KS of
@@ -43,18 +62,30 @@ begin
     XK_Delete: Result.Code := lkDelete;
     XK_Left: Result.Code := lkLeft;
     XK_Right: Result.Code := lkRight;
+    XK_Up: Result.Code := lkUp;
+    XK_Down: Result.Code := lkDown;
     XK_Home: Result.Code := lkHome;
     XK_End: Result.Code := lkEnd;
+    XK_Prior: Result.Code := lkPageUp;
+    XK_Next: Result.Code := lkPageDown;
     XK_space:
       begin
         Result.Code := lkSpace;
         Result.Text := ' ';
       end;
   else
-    if (Len > 0) and (Ord(Buf[0]) >= 32) then
+    if Len > 0 then
     begin
-      Result.Code := lkChar;
-      Result.Text := string(PAnsiChar(@Buf[0]));
+      if (Ord(Buf[0]) >= 32) or (Ord(Buf[0]) >= 128) then
+      begin
+        Result.Code := lkChar;
+        Result.Text := string(PAnsiChar(@Buf[0]));
+      end
+      else if Result.Ctrl and (Ord(Buf[0]) >= 1) and (Ord(Buf[0]) <= 26) then
+      begin
+        Result.Code := lkChar;
+        Result.Text := Chr(Ord('a') + Ord(Buf[0]) - 1);
+      end;
     end;
   end;
 end;
@@ -69,12 +100,24 @@ var
   CMap: TColormap;
   SWA: TXSetWindowAttributes;
   GlCtx: GLXContext;
-  WMDelete: TAtom;
+  WMDelete, XdndAware, XdndEnter, XdndPosition, XdndStatus, XdndDrop, XdndFinished,
+  XdndSelection, UriListAtom, DropPropAtom, ActionCopyAtom, ActualType: TAtom;
+  XdndSourceWin: TWindow;
+  XdndVer, ActualFmt: cint;
+  NItems, BytesAfter: culong;
+  PropPtr: PAnsiChar;
+  DropPayload: string;
+  DropFiles: TStringArray;
+  ReplyEv: TXEvent;
+  Xim: TLuniXIM;
+  Xic: TLuniXIC;
   Ev: TXEvent;
   GlAttribs: array[0..10] of cint;
   WinW, WinH: cuint;
   Running: Boolean;
   Renderer: TLuniGlUberRenderer;
+  LastCursor, CurCursor: TLuniCursor;
+  Cursors: array[TLuniCursor] of TCursor;
   LastTick, NowTick: QWord;
   Dt: Double;
   Scale, PtrX, PtrY: Single;
@@ -122,7 +165,7 @@ begin
   CMap := XCreateColormap(Dpy, RootWin, VisInfo^.visual, AllocNone);
   SWA := Default(TXSetWindowAttributes);
   SWA.colormap := CMap;
-  SWA.event_mask := ExposureMask or KeyPressMask or ButtonPressMask or
+  SWA.event_mask := ExposureMask or KeyPressMask or KeyReleaseMask or ButtonPressMask or
                     ButtonReleaseMask or PointerMotionMask or StructureNotifyMask;
 
   Win := XCreateWindow(
@@ -132,8 +175,49 @@ begin
   );
   XStoreName(Dpy, Win, PAnsiChar(AnsiString(Title)));
 
+  Cursors[lcDefault] := XCreateFontCursor(Dpy, XC_left_ptr);
+  Cursors[lcPointer] := XCreateFontCursor(Dpy, XC_hand2);
+  Cursors[lcText] := XCreateFontCursor(Dpy, XC_xterm);
+  Cursors[lcGrab] := XCreateFontCursor(Dpy, XC_hand1);
+  Cursors[lcGrabbing] := XCreateFontCursor(Dpy, XC_fleur);
+  Cursors[lcResizeEW] := XCreateFontCursor(Dpy, XC_sb_h_double_arrow);
+  Cursors[lcResizeNS] := XCreateFontCursor(Dpy, XC_sb_v_double_arrow);
+  Cursors[lcNotAllowed] := XCreateFontCursor(Dpy, XC_pirate);
+  LastCursor := lcDefault;
+  XDefineCursor(Dpy, Win, Cursors[lcDefault]);
+
   WMDelete := XInternAtom(Dpy, 'WM_DELETE_WINDOW', False);
   XSetWMProtocols(Dpy, Win, @WMDelete, 1);
+
+  XdndVer := 5;
+  XdndAware := XInternAtom(Dpy, 'XdndAware', False);
+  XdndEnter := XInternAtom(Dpy, 'XdndEnter', False);
+  XdndPosition := XInternAtom(Dpy, 'XdndPosition', False);
+  XdndStatus := XInternAtom(Dpy, 'XdndStatus', False);
+  XdndDrop := XInternAtom(Dpy, 'XdndDrop', False);
+  XdndFinished := XInternAtom(Dpy, 'XdndFinished', False);
+  XdndSelection := XInternAtom(Dpy, 'XdndSelection', False);
+  UriListAtom := XInternAtom(Dpy, 'text/uri-list', False);
+  DropPropAtom := XInternAtom(Dpy, 'LUNI_XDND_DATA', False);
+  ActionCopyAtom := XInternAtom(Dpy, 'XdndActionCopy', False);
+  XdndSourceWin := 0;
+  XChangeProperty(Dpy, Win, XdndAware, XA_ATOM, 32, PropModeReplace, @XdndVer, 1);
+
+  c_setlocale(0, PAnsiChar(''));
+  if XSetLocaleModifiers(PAnsiChar('')) = nil then
+    XSetLocaleModifiers(PAnsiChar('@im=none'));
+  Xim := XOpenIM(Dpy, nil, nil, nil);
+  if Xim = nil then
+  begin
+    XSetLocaleModifiers(PAnsiChar('@im=none'));
+    Xim := XOpenIM(Dpy, nil, nil, nil);
+  end;
+  Xic := nil;
+  if Xim <> nil then
+    Xic := XCreateIC(Xim, PAnsiChar('inputStyle'), XIMPreeditNothing or XIMStatusNothing,
+      PAnsiChar('clientWindow'), Win, PAnsiChar('focusWindow'), Win, nil);
+
+  ClipboardAttachX11(Dpy, Win);
   XMapWindow(Dpy, Win);
 
   GlCtx := glXCreateContext(Dpy, VisInfo, nil, True);
@@ -157,16 +241,74 @@ begin
     end;
 
     LastTick := GetTickCount64;
+    PtrX := 0.0;
+    PtrY := 0.0;
     Running := True;
     while Running do
     begin
       while XPending(Dpy) > 0 do
       begin
         XNextEvent(Dpy, @Ev);
+        if XFilterEvent(@Ev, Win) then Continue;
+        if ClipboardHandleX11Event(Ev) then Continue;
         case Ev._type of
           ClientMessage:
-            if TAtom(Ev.xclient.data.l[0]) = WMDelete then
-              Running := False;
+            begin
+              if TAtom(Ev.xclient.data.l[0]) = WMDelete then
+                Running := False
+              else if Ev.xclient.message_type = XdndEnter then
+                XdndSourceWin := TWindow(Ev.xclient.data.l[0])
+              else if Ev.xclient.message_type = XdndPosition then
+              begin
+                XdndSourceWin := TWindow(Ev.xclient.data.l[0]);
+                FillChar(ReplyEv, SizeOf(ReplyEv), 0);
+                ReplyEv._type := ClientMessage;
+                ReplyEv.xclient.display := Dpy;
+                ReplyEv.xclient.window := XdndSourceWin;
+                ReplyEv.xclient.message_type := XdndStatus;
+                ReplyEv.xclient.format := 32;
+                ReplyEv.xclient.data.l[0] := clong(Win);
+                ReplyEv.xclient.data.l[1] := 1;
+                ReplyEv.xclient.data.l[4] := clong(ActionCopyAtom);
+                XSendEvent(Dpy, XdndSourceWin, False, NoEventMask, @ReplyEv);
+              end
+              else if Ev.xclient.message_type = XdndDrop then
+              begin
+                XdndSourceWin := TWindow(Ev.xclient.data.l[0]);
+                XConvertSelection(Dpy, XdndSelection, UriListAtom, DropPropAtom, Win,
+                  TTime(Ev.xclient.data.l[2]));
+              end;
+            end;
+          SelectionNotify:
+            if (Ev.xselection.selection = XdndSelection) and (Ev.xselection._property <> None) then
+            begin
+              PropPtr := nil;
+              if XGetWindowProperty(Dpy, Win, DropPropAtom, 0, 65536, True, AnyPropertyType,
+                   @ActualType, @ActualFmt, @NItems, @BytesAfter, @PropPtr) = Success then
+              begin
+                if (PropPtr <> nil) and (NItems > 0) then
+                begin
+                  SetString(DropPayload, PropPtr, NItems);
+                  DropFiles := ParseUriListPayload(DropPayload);
+                  RT.DispatchFileDrop(DropFiles, PtrX, PtrY);
+                end;
+                if PropPtr <> nil then XFree(PropPtr);
+              end;
+              if XdndSourceWin <> 0 then
+              begin
+                FillChar(ReplyEv, SizeOf(ReplyEv), 0);
+                ReplyEv._type := ClientMessage;
+                ReplyEv.xclient.display := Dpy;
+                ReplyEv.xclient.window := XdndSourceWin;
+                ReplyEv.xclient.message_type := XdndFinished;
+                ReplyEv.xclient.format := 32;
+                ReplyEv.xclient.data.l[0] := clong(Win);
+                ReplyEv.xclient.data.l[1] := 1;
+                ReplyEv.xclient.data.l[2] := clong(ActionCopyAtom);
+                XSendEvent(Dpy, XdndSourceWin, False, NoEventMask, @ReplyEv);
+                XdndSourceWin := 0;
+              end;
+            end;
           ConfigureNotify:
             if (Ev.xconfigure.width > 0) and (Ev.xconfigure.height > 0) then
             begin
@@ -179,31 +321,48 @@ begin
               PtrX := Ev.xmotion.x / Scale;
               PtrY := Ev.xmotion.y / Scale;
               RT.PointerMove(PtrX, PtrY);
+              CurCursor := RT.ActiveCursor;
+              if CurCursor <> LastCursor then
+              begin
+                XDefineCursor(Dpy, Win, Cursors[CurCursor]);
+                LastCursor := CurCursor;
+              end;
             end;
           ButtonPress:
             begin
               PtrX := Ev.xbutton.x / Scale;
               PtrY := Ev.xbutton.y / Scale;
               case Ev.xbutton.button of
-                Button1: RT.PointerDown(PtrX, PtrY);
+                Button1: RT.PointerDown(PtrX, PtrY, pbPrimary);
+                Button2: RT.PointerDown(PtrX, PtrY, pbMiddle);
+                Button3: RT.PointerDown(PtrX, PtrY, pbSecondary);
                 Button4: RT.PointerWheel(PtrX, PtrY, 0.0, 1.0);
                 Button5: RT.PointerWheel(PtrX, PtrY, 0.0, -1.0);
               end;
             end;
           ButtonRelease:
-            if Ev.xbutton.button = Button1 then
             begin
               PtrX := Ev.xbutton.x / Scale;
               PtrY := Ev.xbutton.y / Scale;
-              RT.PointerUp(PtrX, PtrY);
+              case Ev.xbutton.button of
+                Button1: RT.PointerUp(PtrX, PtrY, pbPrimary);
+                Button2: RT.PointerUp(PtrX, PtrY, pbMiddle);
+                Button3: RT.PointerUp(PtrX, PtrY, pbSecondary);
+              end;
             end;
           KeyPress:
             begin
-              LKey := TranslateXKey(Ev.xkey);
-              if LKey.Code = lkEscape then
-                Running := False
-              else
-                RT.KeyDown(LKey);
+              LKey := TranslateXKey(Xic, Ev.xkey);
+              if not RT.KeyDown(LKey) then
+              begin
+                if LKey.Code = lkEscape then
+                  Running := False;
+              end;
+            end;
+          KeyRelease:
+            begin
+              LKey := TranslateXKey(Xic, Ev.xkey);
+              RT.KeyUp(LKey);
             end;
         end;
       end;
@@ -229,6 +388,11 @@ begin
 
     Result := True;
   finally
+    ClipboardDetachX11;
+    for CurCursor := Low(TLuniCursor) to High(TLuniCursor) do
+      if Cursors[CurCursor] <> 0 then XFreeCursor(Dpy, Cursors[CurCursor]);
+    if Xic <> nil then XDestroyIC(Xic);
+    if Xim <> nil then XCloseIM(Xim);
     Renderer.Free;
     glXMakeCurrent(Dpy, 0, nil);
     glXDestroyContext(Dpy, GlCtx);

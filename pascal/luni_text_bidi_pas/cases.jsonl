@@ -1,0 +1,6 @@
+{"fn":"first_strong","args":["Hello world",false],"ok":{"has_strong":true,"dir":"ltr"}}
+{"fn":"first_strong","args":["مرحبا بالعالم",false],"ok":{"has_strong":true,"dir":"rtl"}}
+{"fn":"first_strong","args":["שלום עולם",false],"ok":{"has_strong":true,"dir":"rtl"}}
+{"fn":"first_strong","args":["12345 /---",false],"ok":{"has_strong":false,"dir":"ltr"}}
+{"fn":"first_strong","args":["⁧שלום⁩ hello",false],"ok":{"has_strong":true,"dir":"ltr"}}
+{"fn":"paragraphs","args":["a\r\nb\nc"],"ok":{"count":3}}

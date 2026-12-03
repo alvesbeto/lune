@@ -1,34 +1,32 @@
 ---
-description: Spec 07 — Plataforma nativa sem LCL (X11/GLX, futuro Wayland/Win32/Cocoa), Overlays, A11y e Tooling Headless.
+description: Spec 07 — Zero-LCL native window hosts (X11/GLX, Wayland, Win32/Cocoa targets), native menus/tray, AccessKit/AT-SPI2 accessibility, and headless CLI tooling.
 alwaysApply: false
 ---
 
-# Spec 07: Janelas Nativas (Sem LCL), Acessibilidade e Tooling Headless
+# Spec 07: Native Window Hosts, Accessibility, Menus & Headless Tooling
 
-## Escopo e Origem em Rune
+## Scope and Origin in Rune
 
-- `rune/window`, `rune/platform`, `rune/overlay`, `rune/a11y`, `rune/tooling` em `/home/beto/Documentos/dev/Repositorios/rune/crates/rune/src/`.
+- `rune/window`, `rune/platform`, `rune/overlay`, `rune/a11y`, `rune/tooling` in `/home/beto/Documentos/dev/Repositorios/rune/crates/rune/src/`.
 
-## Capacidades Entregues (`src/platform/`, `src/tooling/`)
+## Delivered Capabilities (`src/platform/`, `src/runtime/`, `src/tooling/`)
 
-1. **Host Nativo Linux X11 + GLX sem LCL (`src/platform/luni_window_x11.pas`)**:
-   - `RunX11Window(Title, RT, MaxFrames, FramesRendered, ErrMsg)`:
-     - Usa diretamente `x`, `xlib`, `xutil`, `keysym`, `gl`, `glx` (zero GTK/Qt/LCL).
-     - Abre conexão `XOpenDisplay(nil)`, cria janela com `glXChooseVisual` + `XCreateWindow`, registra `WM_DELETE_WINDOW`, mapeia janela e cria contexto `glXCreateContext`.
-     - Roteia `ConfigureNotify` (`RT.SetViewport`), `ButtonPress`/`ButtonRelease` (`RT.PointerDown`/`PointerUp`), `KeyPress` (`XK_Escape`) e `ClientMessage`.
-     - Executa `TLuniRuntime.Frame(dt)` + `TLuniGlUberRenderer.RenderFrame(...)` + `glXSwapBuffers` (60fps em movimento ativo ou repouso leve quando `not RT.HasActiveMotion`).
-2. **Tooling Headless & Launch Unificado (`src/tooling/luni_tooling.pas`)**:
-   - Flags headless (`--tree`, `--snap <out.png|out.ppm>`, `--scene <nome>`, `--tap <key>`, `--frames N`, `--scale S`, `--light`/`--dark`) executam sem abrir janela.
-   - Sem flags headless, `LuniRun` abre a janela nativa X11/GLX (aceitando `--window-frames N` para smoke tests automatizados).
+1. **Zero-LCL Linux X11 + GLX Window Host (`src/platform/luni_window_x11.pas`)**:
+   - Uses FPC `x`, `xlib`, `xutil`, `keysym`, `gl`, `glx` directly without GTK/Qt/LCL.
+   - Handles `ConfigureNotify`, mouse buttons (`Button1..Button5` wheel), XIM UTF-8 input, modifier keys, clipboard (`CLIPBOARD`/`PRIMARY`), `XdndEnter`/`XdndDrop`/`XdndSelection` file drops, and `glXSwapBuffers`.
+2. **Wayland Host & Probe (`src/platform/luni_window_wayland.pas`)**:
+   - Dynamically loads `libwayland-client.so.0` and `libwayland-egl.so.1` via `dynlibs`, exposes `ProbeWaylandHost` (`TWaylandProbeInfo`), and `RunWaylandWindow`.
+3. **Cross-Platform Backend Dispatcher & Menu/Tray Specs (`src/platform/luni_platform_host.pas`, `src/platform/luni_platform_dialogs.pas`)**:
+   - `DetectPlatformBackend`, `PlatformBackendName`, and `RunPlatformWindow(pbAuto, ...)` dispatching Linux Wayland/X11 with explicit `pbWin32` and `pbCocoa` targets.
+   - Structured menu bar and tray icon builders (`MenuNew`, `MenuAddItem`, `MenuAddSeparator`, `MenuTriggerById`, `TrayNew`) plus native file picker dialogs (`PickOpenFile`/`PickSaveFile`).
+4. **AccessKit / AT-SPI2 Semantic Tree (`src/runtime/luni_a11y.pas`)**:
+   - `BuildA11yTree(RT)` mapping runtime node snapshots into `TA11yRole` (`window`, `group`, `button`, `switch`, `checkbox`, `radioButton`, `textInput`, `slider`, `tab`, `dialog`, `staticText`, `status`), `ExportA11yTreeJson(RT)`, `TriggerA11yPress(RT, Key)`, and `ProbeA11yPlatform` (`libatspi.so.0` / `libdbus-1.so.3`).
+5. **Headless Inspection & Unified Launch (`src/tooling/luni_tooling.pas`)**:
+   - Supports `--tree`, `--a11y`, `--snap <out.png|out.ppm>`, `--scene <name>`, `--tap <key>`, `--frames N`, `--scale S`, `--light`/`--dark`, and `--window-frames N` automated GPU window smoke testing.
 
-## Decisões tomadas
+## Key Design Decisions
 
-| Decisão | Racional |
+| Decision | Rationale |
 |---|---|
-| X11 + GLX nativo via bindings oficiais `x11` e `opengl` do FPC | Entrega janela nativa com aceleração GPU OpenGL 3.3 e zero dependências LCL. |
-| `--window-frames N` para smoke test | Permite validar abertura, render GPU e fechamento de janela X11 real em testes automatizados. |
-
-## Próximos passos
-
-- Adicionar eventos completos de teclado (`KeyEvent`, modificadores, IME XIM), scroll (`Button4`/`Button5`), cursor e suporte nativo Wayland (`libwayland-client`) + Win32.
-- Espelhar árvore semântica (`Role`, `Label`, `Checked`) via AT-SPI2 (`src/a11y/`).
+| Direct X11/GLX + dynamic Wayland & AT-SPI2 via `dynlibs` | Avoids LCL/GTK/Qt dependencies while running natively on standard Linux desktops and compiling cleanly when optional shared libraries are absent. |
+| Structured `TLuniMenuSpec` / `TLuniTraySpec` + `BuildA11yTree` | Preserves semantic parity with `rune` while isolating OS menu/tray and screen-reader transport details behind clean Free Pascal records. |

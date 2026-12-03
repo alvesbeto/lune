@@ -1,0 +1,7 @@
+{"fn":"kf_linear","args":[0.5],"ok":50.0}
+{"fn":"kf_linear","args":[1.5],"ok":150.0}
+{"fn":"kf_move_delay","args":[0.2],"ok":0.0}
+{"fn":"kf_move_delay","args":[1.0],"ok":90.0}
+{"fn":"kf_cubic","args":[0.5],"ok":50.0}
+{"fn":"kf_cubic","args":[2.0],"ok":0.0}
+{"fn":"stagger","args":[3,0.0625],"ok":0.1875}

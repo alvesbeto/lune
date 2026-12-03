@@ -1,0 +1,8 @@
+{"fn":"diff_summary","args":[["a","b","c"],["a","b","c"]],"ok":"E3"}
+{"fn":"diff_summary","args":[[],["x","y"]],"ok":"I2"}
+{"fn":"diff_summary","args":[["x","y"],[]],"ok":"D2"}
+{"fn":"diff_summary","args":[["a","b","c"],["a","x","c"]],"ok":"E1,D1,I1,E1"}
+{"fn":"diff_summary","args":[["a","c"],["a","b","c"]],"ok":"E1,I1,E1"}
+{"fn":"diff_summary","args":[["a","b","c"],["a","c"]],"ok":"E1,D1,E1"}
+{"fn":"diff_summary","args":[["1","2","3"],["4","5","6"]],"ok":"D3,I3"}
+{"fn":"diff_summary","args":[["h1","a","b","tail"],["h1","x","a","b","y","tail"]],"ok":"E1,I1,E2,I1,E1"}

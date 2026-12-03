@@ -1,40 +1,30 @@
 ---
-description: Spec 08 — luni_edit, luni_kit, luni_fx, luni_light, luni_mermaid, luni_media e luni_cli.
+description: Spec 08 — luni_edit, luni_kit, luni_fx, luni_mermaid, luni_i18n, luni_highlights, luni_spell, luni_notify, luni_perf, luni_media, luni_knobs, and luni_cli.
 alwaysApply: false
 ---
 
-# Spec 08: Edição de Texto, Componentes (`luni_kit`), Efeitos, Mídia e CLI
+# Spec 08: Text Editing, UI Kit (`luni_kit`), Subsystems & CLI
 
-## Escopo e Origem em Rune
+## Scope & Upstream Rune Sources
 
-- `rune-edit` (14k LOC), `rune-kit` (123k LOC), `rune-highlights`, `rune-mermaid`, `rune-fx`, `rune-light`, `rune-knobs`, `rune-media`, `rune-i18n`, `rune-notify`, `procwatch`, `rune-perf`, `rune-cli`.
+- `rune-edit`, `rune-kit`, `rune-highlights`, `rune-mermaid`, `rune-fx`, `rune-light`, `rune-knobs`, `rune-media`, `rune-i18n`, `rune-notify`, `rune-spell`, `procwatch`/`rune-perf`, `rune-cli`.
 
-## Capacidades Entregues (`src/edit/`, `src/kit/`, `src/cli/`, `examples/kit_gallery/`)
+## Delivered Subsystems (`src/`, zero LCL)
 
-1. **`luni_edit` (`src/edit/luni_edit.pas`)**:
-   - `TLuniTextEdit`: edição de texto UTF-8 com cursor/seleção (`Anchor`, `Focus`), `InsertText`, `Backspace`, `DeleteForward`, navegação (`MoveLeft`, `MoveRight`, `MoveHome`, `MoveEnd` com `ExtendSel`) e pilha de `Undo`/`Redo` limitada a `EDIT_HISTORY_STEPS = 128`.
-2. **`luni_kit` (`src/kit/luni_kit.pas`)**:
-   - Componentes temáveis 100% compostos sobre `TEl` + `TokTheme` + `TSpring` (zero LCL):
-     - `KitCard` (card com borda sutil e sombra Gaussiana analítica)
-     - `KitBadge` (pílula translúcida com `TokAccent`)
-     - `KitButton` (`kvPrimary` com gradiente vertical + borda + sombra, `kvSecondary`, `kvGhost`, todos com `HoverFill` animado por mola)
-     - `KitSwitch` (trilho + knob em mola `SpringSnappy` com `KnobShadow`)
-     - `KitCheckbox` (caixa selecionável focável com marca de acento e rótulo)
-     - `KitSlider` (trilho de progresso com preenchimento/thumb em mola `SpringSnappy` e botões `.dec`/`.inc`)
-     - `KitTabItem` (aba focável com realce ativo e hover animado)
-     - `KitScrollArea` (container vertical `.ScrollY(True)` com recorte hierárquico e rolagem via `PointerWheel`)
-     - `KitTextInput` + `ApplyKeyToTextEdit` (entrada de texto com foco, borda de acento e Ctrl+Z/Ctrl+Shift+Z)
-3. **`luni_cli` (`src/cli/luni_cli.lpr` -> `bin/luni`)**:
-   - CLI puro em Free Pascal com comandos `luni doctor` (valida `fpc`, `pascal-anything`, `libfreetype.so.6`, `libfontconfig.so.1`, `libGL.so.1`, `libX11.so.6`, `libvulkan.so.1`), `luni new <dir>` (gera novo app standalone sem LCL pronto para `bash build.sh`), `luni version` e `luni help`.
-4. **Showcase (`examples/kit_gallery/kit_gallery.lpr`)**:
-   - Demonstra `KitCard`, `KitBadge`, `KitButton`, `KitSwitch`, `KitCheckbox`, `KitSlider`, `KitTabItem`, `KitScrollArea` e `KitTextInput` em modo headless (`--tree`, `--snap`) e janela X11/GLX (`--window-frames`).
-
-## Pontes `pascal-anything` associadas
-
-- `pascal/luni_edit_pas` (`crates/rune-edit/src/history.rs`) — `GATE PASS` (4/4), `enabled`
-- `pascal/luni_motion_gesture_pas` (`crates/rune-motion/src/gesture.rs`) — `GATE PASS` (8/8), `enabled`
-
-## Próximos passos
-
-- Expandir `luni_kit` com `SplitDiff`, `MarkdownView`, `Toast` e `Dialog`.
-- Adicionar subcomandos `luni build`, `luni test` e `luni snap` delegando para projetos criados via `luni new`.
+1. **`luni_edit` (`src/edit/luni_edit.pas`)**: UTF-8 caret/selection (`Anchor`, `Focus`, `SelectedText`, `SelectAll`), `Ctrl+A/C/X/V/Z` via `luni_clipboard`, and 128-step `Undo`/`Redo`.
+2. **`luni_highlights`, `luni_spell`, `luni_i18n` (`src/highlights/`, `src/spell/`, `src/i18n/`)**:
+   - `luni_highlights`: AOT line tokenizer (`hlPlain`, `hlPascal`, `hlRust`, `hlTypeScript`, `hlJson`, `hlMarkdown`) + theme role palette.
+   - `luni_spell`: dynamic `libhunspell-1.7.so.0` + `/usr/share/hunspell` loader (`CheckWord`, `Suggest`, `AddCustomWord`, `CheckText`) with built-in fallback.
+   - `luni_i18n`: `Ti18nCatalog` with BCP-47 fallback chain + CLDR plurals/numbers/lists (`pascal/luni_i18n_pas`, `12/12 GATE PASS`).
+3. **`luni_fx`, `luni_mermaid`, `luni_notify`, `luni_perf`, `luni_media`, `luni_knobs`**:
+   - `luni_fx`: procedural CPU pixel effects (`fxGlow`, `fxPulse`, `fxAurora`, `fxElectric`, `fxChecker`, `fxLinearWash`, `fxLight25D`) -> `TLuniPixels`.
+   - `luni_mermaid`: `flowchart TD/LR` and `sequenceDiagram` parser, layered layout, and `TShape` vector renderer.
+   - `luni_notify`: `SendDesktopNotification` (`notify-send`) + `TLuniNotifyQueue` with `TLiveFloat` fade-out.
+   - `luni_perf`: `/proc/self/statm` RSS, `/proc/self/fd` count, ring-buffered `AvgFrameMs`/`P95FrameMs`/`MaxFrameMs`/`FpsEstimate`, and stall count.
+   - `luni_media`: dynamic `libpipewire-0.3.so.0` / `libpulse.so.0` probe (`TLuniAudioDevice`) and `SynthesizeSinePcm`.
+   - `luni_knobs`: `TKnobRegistry` float/bool tuning registry + JSON export/import.
+4. **`luni_kit` (`src/kit/luni_kit.pas`)**:
+   - 26 themable controls composed strictly over `TEl` + tokens + springs + live values: `KitCard`, `KitBadge`, `KitButton`, `KitSwitch`, `KitCheckbox`, `KitRadioItem`, `KitSlider`, `KitProgress`, `KitDivider`, `KitTabItem`, `KitScrollArea`, `KitSegmented`, `KitAccordion`, `KitDialog`, `KitToast`, `KitTextInput`, `KitTooltip`, `KitSelect`, `KitTable`, `KitTreeRow`, `KitBarChart`, `KitCodeView`, `KitSplitDiff`, `KitMarkdownView`, `KitMermaidView`, `KitKnobsPanel`.
+5. **`luni_cli` (`src/cli/luni_cli.lpr`) & Packages**:
+   - Commands: `new <dir>` (`.lpr` + `build.sh` + `.lpi`), `build`, `check`, `doctor` (checks `fpc`, `lazbuild`, `pascal-anything`, `FreeType`, `Fontconfig`, `HarfBuzz`, `OpenGL`, `X11`, `Vulkan`, `Hunspell`, `PipeWire`/`PulseAudio`), `version`, `help`.
+   - Packages: root `luni.lpk` (`FCL`-only, 43 library units, zero LCL) and optional `packages/luni_lcl/luni_lcl.lpk`.

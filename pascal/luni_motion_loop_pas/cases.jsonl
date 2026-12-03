@@ -1,0 +1,9 @@
+{"fn":"opacity_wave","args":[0.0],"ok":0.25}
+{"fn":"opacity_wave","args":[1.0],"ok":1.0}
+{"fn":"opacity_wave","args":[2.0],"ok":0.25}
+{"fn":"scale_wave","args":[0.25],"ok":0.75}
+{"fn":"scale_wave","args":[1.0],"ok":1.25}
+{"fn":"rotation_turn","args":[1.0],"ok":0.5}
+{"fn":"slide_finite","args":[0.5],"ok":50.0}
+{"fn":"active_check","args":[0.5],"ok":true}
+{"fn":"active_check","args":[1.25],"ok":false}

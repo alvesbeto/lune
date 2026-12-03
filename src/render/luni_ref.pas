@@ -378,22 +378,466 @@ begin
     end;
 end;
 
+procedure RasterizeInsetShadow(var FB: TLuniFramebuffer; const Inst: TLuniInstance);
+var
+  X0, Y0, X1, Y1, X, Y, I: Integer;
+  RX, RY, RW, RH, CX, CY, HalfW, HalfH, Rad, Spread, Sigma: Single;
+  IHW, IHH, IRad, PX, PY, QX, QY, OuterCov, Lit, Cov: Single;
+  StartY, EndY, StepY, SY: Single;
+begin
+  RX := Inst.Rect[0]; RY := Inst.Rect[1]; RW := Inst.Rect[2]; RH := Inst.Rect[3];
+  if (RW <= 0.0) or (RH <= 0.0) or (Inst.Fill[3] <= 0.0001) then Exit;
+
+  X0 := Max(0, Floor(Max(RX - 1.0, Inst.Clip[0])));
+  Y0 := Max(0, Floor(Max(RY - 1.0, Inst.Clip[1])));
+  X1 := Min(FB.Width - 1, Ceil(Min(RX + RW + 1.0, Inst.Clip[2])));
+  Y1 := Min(FB.Height - 1, Ceil(Min(RY + RH + 1.0, Inst.Clip[3])));
+
+  HalfW := RW * 0.5; HalfH := RH * 0.5;
+  CX := RX + HalfW; CY := RY + HalfH;
+  Rad := Min(Inst.Radii[0], Min(HalfW, HalfH));
+  Spread := Inst.Params[0];
+  Sigma := Inst.Params[2];
+  IHW := Max(0.0, HalfW - Spread);
+  IHH := Max(0.0, HalfH - Spread);
+  IRad := Max(0.0, Min(Rad - Spread, Min(IHW, IHH)));
+
+  for Y := Y0 to Y1 do
+    for X := X0 to X1 do
+    begin
+      PX := (X + 0.5) - CX;
+      PY := (Y + 0.5) - CY;
+      OuterCov := 1.0 - SmoothStep(-0.5, 0.5, RoundedRectSDF(PX, PY, HalfW, HalfH, Rad));
+      if OuterCov <= 0.001 then Continue;
+      QX := PX - Inst.Uv[0];
+      QY := PY - Inst.Uv[1];
+      if Sigma < 0.3 then
+        Lit := 1.0 - SmoothStep(-0.5, 0.5, RoundedRectSDF(QX, QY, IHW, IHH, IRad))
+      else
+      begin
+        StartY := Max(-3.0 * Sigma, QY - IHH);
+        EndY := Min(3.0 * Sigma, QY + IHH);
+        Lit := 0.0;
+        if EndY > StartY then
+        begin
+          StepY := (EndY - StartY) / 4.0;
+          SY := StartY + StepY * 0.5;
+          for I := 0 to 3 do
+          begin
+            Lit := Lit + ShadowX(QX, QY - SY, Sigma, IRad, IHW, IHH) * Gaussian1D(SY, Sigma) * StepY;
+            SY := SY + StepY;
+          end;
+        end;
+      end;
+      Cov := OuterCov * (1.0 - Clamp01(Lit));
+      if Cov > 0.001 then
+        BlendPixel(FB, X, Y, Inst.Fill[0] * Cov, Inst.Fill[1] * Cov, Inst.Fill[2] * Cov, Inst.Fill[3] * Cov);
+    end;
+end;
+
+procedure RasterizeSegment(var FB: TLuniFramebuffer; const Inst: TLuniInstance);
+var
+  X0, Y0, X1, Y1, X, Y: Integer;
+  AX, AY, BX, BY, HW, W, Weight, ABX, ABY, Len, DirX, DirY: Single;
+  APX, APY, Along, ClampedAlong, PX, PY, D, Across, QX, QY, Cov: Single;
+  RoundCap: Boolean;
+begin
+  if Inst.Fill[3] <= 0.0001 then Exit;
+  AX := Inst.Radii[0]; AY := Inst.Radii[1];
+  BX := Inst.Radii[2]; BY := Inst.Radii[3];
+  HW := Inst.Params[0];
+  RoundCap := Inst.Params[2] > 0.5;
+  W := Max(HW, 0.5);
+  Weight := Min(HW * 2.0, 1.0);
+
+  X0 := Max(0, Floor(Max(Inst.Rect[0], Inst.Clip[0])));
+  Y0 := Max(0, Floor(Max(Inst.Rect[1], Inst.Clip[1])));
+  X1 := Min(FB.Width - 1, Ceil(Min(Inst.Rect[0] + Inst.Rect[2], Inst.Clip[2])));
+  Y1 := Min(FB.Height - 1, Ceil(Min(Inst.Rect[1] + Inst.Rect[3], Inst.Clip[3])));
+
+  ABX := BX - AX; ABY := BY - AY;
+  Len := Sqrt(ABX * ABX + ABY * ABY);
+  if Len >= 1e-4 then
+  begin
+    DirX := ABX / Len;
+    DirY := ABY / Len;
+  end
+  else
+  begin
+    DirX := 1.0; DirY := 0.0;
+  end;
+
+  for Y := Y0 to Y1 do
+    for X := X0 to X1 do
+    begin
+      PX := X + 0.5; PY := Y + 0.5;
+      APX := PX - AX; APY := PY - AY;
+      if Len < 1e-4 then
+      begin
+        if not RoundCap then Continue;
+        D := Sqrt(APX * APX + APY * APY) - W;
+      end
+      else
+      begin
+        Along := APX * DirX + APY * DirY;
+        if RoundCap then
+        begin
+          ClampedAlong := Clamp01(Along / Len) * Len;
+          D := Sqrt(Sqr(APX - DirX * ClampedAlong) + Sqr(APY - DirY * ClampedAlong)) - W;
+        end
+        else
+        begin
+          Across := Abs(DirX * APY - DirY * APX);
+          QX := Abs(Along - Len * 0.5) - Len * 0.5;
+          QY := Across - W;
+          D := Min(Max(QX, QY), 0.0) + Sqrt(Sqr(Max(QX, 0.0)) + Sqr(Max(QY, 0.0)));
+        end;
+      end;
+      Cov := Clamp01(0.5 - D) * Weight;
+      if Cov > 0.001 then
+        BlendPixel(FB, X, Y, Inst.Fill[0] * Cov, Inst.Fill[1] * Cov, Inst.Fill[2] * Cov, Inst.Fill[3] * Cov);
+    end;
+end;
+
+function EdgeSD(PX, PY, AX, AY, BX, BY, CX, CY: Single): Single; inline;
+var
+  EX, EY, L, NX, NY, S: Single;
+begin
+  EX := BX - AX; EY := BY - AY;
+  L := Max(Sqrt(EX * EX + EY * EY), 1e-6);
+  NX := -EY / L; NY := EX / L;
+  if (CX - AX) * NX + (CY - AY) * NY >= 0.0 then S := 1.0 else S := -1.0;
+  Result := ((PX - AX) * NX + (PY - AY) * NY) * S;
+end;
+
+function EdgeOwns(PX, PY, AX, AY, BX, BY, CX, CY: Single): Boolean; inline;
+var
+  Swap: Boolean;
+  LoX, LoY, HiX, HiY, EX, EY, Side, V: Single;
+begin
+  Swap := (AX > BX) or ((AX = BX) and (AY > BY));
+  if Swap then begin LoX := BX; LoY := BY; HiX := AX; HiY := AY; end
+  else begin LoX := AX; LoY := AY; HiX := BX; HiY := BY; end;
+  EX := HiX - LoX; EY := HiY - LoY;
+  Side := EX * (CY - LoY) - EY * (CX - LoX);
+  V := EX * (PY - LoY) - EY * (PX - LoX);
+  if Side > 0.0 then Result := V >= 0.0 else Result := V < 0.0;
+end;
+
+function EdgeSoft(PX, PY, AX, AY, BX, BY, CX, CY: Single): Single; inline;
+var
+  D, EX, EY, Denom, T: Single;
+begin
+  D := EdgeSD(PX, PY, AX, AY, BX, BY, CX, CY);
+  EX := BX - AX; EY := BY - AY;
+  Denom := Max(EX * EX + EY * EY, 1e-6);
+  T := ((PX - AX) * EX + (PY - AY) * EY) / Denom;
+  if (T < 0.0) or (T > 1.0) then
+  begin
+    if D >= 0.0 then Result := 1.0 else Result := 0.0;
+  end
+  else
+    Result := Clamp01(D + 0.5);
+end;
+
+procedure RasterizeTriangle(var FB: TLuniFramebuffer; const Inst: TLuniInstance);
+var
+  X0, Y0, X1, Y1, X, Y: Integer;
+  AX, AY, BX, BY, CX, CY, PX, PY, Cov: Single;
+  AA: LongWord;
+begin
+  if Inst.Fill[3] <= 0.0001 then Exit;
+  AX := Inst.Radii[0]; AY := Inst.Radii[1];
+  BX := Inst.Radii[2]; BY := Inst.Radii[3];
+  CX := Inst.Uv[0];    CY := Inst.Uv[1];
+  AA := Round(Inst.Params[0]);
+
+  X0 := Max(0, Floor(Max(Inst.Rect[0], Inst.Clip[0])));
+  Y0 := Max(0, Floor(Max(Inst.Rect[1], Inst.Clip[1])));
+  X1 := Min(FB.Width - 1, Ceil(Min(Inst.Rect[0] + Inst.Rect[2], Inst.Clip[2])));
+  Y1 := Min(FB.Height - 1, Ceil(Min(Inst.Rect[1] + Inst.Rect[3], Inst.Clip[3])));
+
+  for Y := Y0 to Y1 do
+    for X := X0 to X1 do
+    begin
+      PX := X + 0.5; PY := Y + 0.5;
+      Cov := 1.0;
+      if (AA and 1) <> 0 then Cov := Cov * EdgeSoft(PX, PY, AX, AY, BX, BY, CX, CY)
+      else if not EdgeOwns(PX, PY, AX, AY, BX, BY, CX, CY) then Continue;
+      if (AA and 2) <> 0 then Cov := Cov * EdgeSoft(PX, PY, BX, BY, CX, CY, AX, AY)
+      else if not EdgeOwns(PX, PY, BX, BY, CX, CY, AX, AY) then Continue;
+      if (AA and 4) <> 0 then Cov := Cov * EdgeSoft(PX, PY, CX, CY, AX, AY, BX, BY)
+      else if not EdgeOwns(PX, PY, CX, CY, AX, AY, BX, BY) then Continue;
+      if Cov > 0.001 then
+        BlendPixel(FB, X, Y, Inst.Fill[0] * Cov, Inst.Fill[1] * Cov, Inst.Fill[2] * Cov, Inst.Fill[3] * Cov);
+    end;
+end;
+
+procedure RasterizeDashedBorder(var FB: TLuniFramebuffer; const Inst: TLuniInstance);
+var
+  X0, Y0, X1, Y1, X, Y: Integer;
+  RX, RY, RW, RH, CX, CY, HalfW, HalfH, Rad, BW, D, Ring, PX, PY: Single;
+  DashLen, GapLen, Phase, Nominal, Perim, K, Period, Dash, A, M, DCov, TFrac: Single;
+  SR, SG, SB, SA: Single;
+begin
+  RX := Inst.Rect[0]; RY := Inst.Rect[1]; RW := Inst.Rect[2]; RH := Inst.Rect[3];
+  if (RW <= 0.0) or (RH <= 0.0) then Exit;
+  BW := Max(0.5, Inst.Params[0]);
+  HalfW := RW * 0.5; HalfH := RH * 0.5;
+  CX := RX + HalfW; CY := RY + HalfH;
+  Rad := Min(Inst.Radii[0], Min(HalfW, HalfH));
+  DashLen := Max(1.0, Inst.Uv[0]); GapLen := Max(1.0, Inst.Uv[1]); Phase := Inst.Uv[2];
+  Perim := Max(4.0, 2.0 * (Max(0.0, RW - 2.0 * Rad) + Max(0.0, RH - 2.0 * Rad)) + 2.0 * Pi * Rad);
+  Nominal := DashLen + GapLen;
+  K := Max(Perim, 0.001) / (Max(Round(Perim / Nominal), 1) * Nominal);
+  Period := Nominal * K;
+  Dash := DashLen * K;
+
+  X0 := Max(0, Floor(Max(RX - 1.0, Inst.Clip[0])));
+  Y0 := Max(0, Floor(Max(RY - 1.0, Inst.Clip[1])));
+  X1 := Min(FB.Width - 1, Ceil(Min(RX + RW + 1.0, Inst.Clip[2])));
+  Y1 := Min(FB.Height - 1, Ceil(Min(RY + RH + 1.0, Inst.Clip[3])));
+
+  for Y := Y0 to Y1 do
+  begin
+    TFrac := Clamp01(((Y + 0.5) - RY) / Max(RH, 1.0));
+    SR := Inst.Fill[0] + (Inst.Border[0] - Inst.Fill[0]) * TFrac;
+    SG := Inst.Fill[1] + (Inst.Border[1] - Inst.Fill[1]) * TFrac;
+    SB := Inst.Fill[2] + (Inst.Border[2] - Inst.Fill[2]) * TFrac;
+    SA := Inst.Fill[3] + (Inst.Border[3] - Inst.Fill[3]) * TFrac;
+    for X := X0 to X1 do
+    begin
+      PX := (X + 0.5) - CX;
+      PY := (Y + 0.5) - CY;
+      D := RoundedRectSDF(PX, PY, HalfW, HalfH, Rad);
+      Ring := Clamp01(0.5 - D) - Clamp01(0.5 - (D + BW));
+      if Ring <= 0.001 then Continue;
+      A := ((ArcTan2(PY, PX) + Pi) / (2.0 * Pi)) * Perim + Phase * K - Dash * 0.5;
+      M := A - Period * Floor(A / Period + 0.5);
+      DCov := Clamp01(Dash * 0.5 - Abs(M) + 0.5);
+      if DCov * Ring > 0.001 then
+        BlendPixel(FB, X, Y, SR * Ring * DCov, SG * Ring * DCov, SB * Ring * DCov, SA * Ring * DCov);
+    end;
+  end;
+end;
+
+procedure RasterizeRadialGradient(var FB: TLuniFramebuffer; const Inst: TLuniInstance);
+var
+  X0, Y0, X1, Y1, X, Y: Integer;
+  RX, RY, RW, RH, CX, CY, HalfW, HalfH, Rad, D, Cov, PX, PY, T, QX, QY, Ang, Turn: Single;
+  SR, SG, SB, SA: Single;
+begin
+  RX := Inst.Rect[0]; RY := Inst.Rect[1]; RW := Inst.Rect[2]; RH := Inst.Rect[3];
+  if (RW <= 0.0) or (RH <= 0.0) then Exit;
+  HalfW := RW * 0.5; HalfH := RH * 0.5;
+  CX := RX + HalfW; CY := RY + HalfH;
+  Rad := Min(Inst.Radii[0], Min(HalfW, HalfH));
+
+  X0 := Max(0, Floor(Max(RX - 1.0, Inst.Clip[0])));
+  Y0 := Max(0, Floor(Max(RY - 1.0, Inst.Clip[1])));
+  X1 := Min(FB.Width - 1, Ceil(Min(RX + RW + 1.0, Inst.Clip[2])));
+  Y1 := Min(FB.Height - 1, Ceil(Min(RY + RH + 1.0, Inst.Clip[3])));
+
+  for Y := Y0 to Y1 do
+    for X := X0 to X1 do
+    begin
+      PX := X + 0.5; PY := Y + 0.5;
+      D := RoundedRectSDF(PX - CX, PY - CY, HalfW, HalfH, Rad);
+      Cov := Clamp01(0.5 - D);
+      if Cov <= 0.001 then Continue;
+      if Inst.Uv[2] > 0.0 then
+        T := Clamp01(Sqrt(Sqr((PX - RX - Inst.Uv[0]) / Max(1.0, Inst.Uv[2])) +
+                          Sqr((PY - RY - Inst.Uv[1]) / Max(1.0, Inst.Uv[3]))))
+      else if Inst.Uv[2] < 0.0 then
+      begin
+        QX := PX - RX - Inst.Uv[0];
+        QY := PY - RY - Inst.Uv[1];
+        Ang := ArcTan2(QX, -QY) - Inst.Uv[3];
+        Turn := Ang * 0.159154943;
+        T := Turn - Floor(Turn);
+      end
+      else
+        T := Clamp01(0.5 + (PX - CX) * Inst.Uv[0] + (PY - CY) * Inst.Uv[1]);
+
+      SR := (Inst.Fill[0] + (Inst.Border[0] - Inst.Fill[0]) * T) * Cov;
+      SG := (Inst.Fill[1] + (Inst.Border[1] - Inst.Fill[1]) * T) * Cov;
+      SB := (Inst.Fill[2] + (Inst.Border[2] - Inst.Fill[2]) * T) * Cov;
+      SA := (Inst.Fill[3] + (Inst.Border[3] - Inst.Fill[3]) * T) * Cov;
+      BlendPixel(FB, X, Y, SR, SG, SB, SA);
+    end;
+end;
+
+procedure RasterizeBackdropBlur(var FB: TLuniFramebuffer; const Inst: TLuniInstance);
+var
+  X0, Y0, X1, Y1, X, Y, DX, DY, RadBlur, SX, SY, Cnt, SrcP: Integer;
+  RX, RY, RW, RH, CX, CY, HalfW, HalfH, Rad, D, Cov: Single;
+  CopyPix: array of Byte;
+  SumR, SumG, SumB, BR, BG, BB, TintA, OutR, OutG, OutB: Single;
+begin
+  RX := Inst.Rect[0]; RY := Inst.Rect[1]; RW := Inst.Rect[2]; RH := Inst.Rect[3];
+  if (RW <= 0.0) or (RH <= 0.0) or (Length(FB.Pixels) = 0) then Exit;
+
+  X0 := Max(0, Floor(Max(RX, Inst.Clip[0])));
+  Y0 := Max(0, Floor(Max(RY, Inst.Clip[1])));
+  X1 := Min(FB.Width - 1, Ceil(Min(RX + RW, Inst.Clip[2])));
+  Y1 := Min(FB.Height - 1, Ceil(Min(RY + RH, Inst.Clip[3])));
+  if (X1 < X0) or (Y1 < Y0) then Exit;
+
+  CopyPix := Copy(FB.Pixels, 0, Length(FB.Pixels));
+  HalfW := RW * 0.5; HalfH := RH * 0.5;
+  CX := RX + HalfW; CY := RY + HalfH;
+  Rad := Min(Inst.Radii[0], Min(HalfW, HalfH));
+  RadBlur := EnsureRange(Round(Inst.Params[0] * 0.35), 1, 6);
+  TintA := Clamp01(Inst.Fill[3]);
+
+  for Y := Y0 to Y1 do
+    for X := X0 to X1 do
+    begin
+      D := RoundedRectSDF((X + 0.5) - CX, (Y + 0.5) - CY, HalfW, HalfH, Rad);
+      Cov := 1.0 - SmoothStep(-0.5, 0.5, D);
+      if Cov <= 0.001 then Continue;
+
+      SumR := 0.0; SumG := 0.0; SumB := 0.0; Cnt := 0;
+      for DY := -RadBlur to RadBlur do
+      begin
+        SY := EnsureRange(Y + DY, 0, FB.Height - 1);
+        for DX := -RadBlur to RadBlur do
+        begin
+          SX := EnsureRange(X + DX, 0, FB.Width - 1);
+          SrcP := (SY * FB.Width + SX) * 4;
+          SumR := SumR + SrgbDecode(CopyPix[SrcP] / 255.0);
+          SumG := SumG + SrgbDecode(CopyPix[SrcP + 1] / 255.0);
+          SumB := SumB + SrgbDecode(CopyPix[SrcP + 2] / 255.0);
+          Inc(Cnt);
+        end;
+      end;
+
+      BR := SumR / Cnt;
+      BG := SumG / Cnt;
+      BB := SumB / Cnt;
+      OutR := BR * (1.0 - TintA) + Inst.Fill[0];
+      OutG := BG * (1.0 - TintA) + Inst.Fill[1];
+      OutB := BB * (1.0 - TintA) + Inst.Fill[2];
+      BlendPixel(FB, X, Y, OutR * Cov, OutG * Cov, OutB * Cov, Cov);
+    end;
+end;
+
+procedure RasterizeRange(var FB: TLuniFramebuffer; const Instances: TLuniInstanceArray;
+  TextSys: TLuniTextSystem; ImgAtlas: TLuniImageAtlas; var Idx: Integer);
+var
+  KindInt, X, Y, X0, Y0, X1, Y1, Off: Integer;
+  SX, SY, DX, DY, CosA, SinA, PX, PY, PivotX, PivotY, Opacity, AngleRad: Single;
+  IX0, IY0, FX: Integer;
+  C00, C10, C01, C11: array[0..3] of Single;
+  LayerFB: TLuniFramebuffer;
+  Inst: TLuniInstance;
+
+  procedure ReadLinPremul(const Src: TLuniFramebuffer; QX, QY: Integer; out R, G, B, A: Single); inline;
+  var
+    P: Integer;
+  begin
+    if (QX < 0) or (QY < 0) or (QX >= Src.Width) or (QY >= Src.Height) then
+    begin
+      R := 0.0; G := 0.0; B := 0.0; A := 0.0;
+      Exit;
+    end;
+    P := (QY * Src.Width + QX) * 4;
+    A := Src.Pixels[P + 3] / 255.0;
+    R := SrgbDecode(Src.Pixels[P] / 255.0) * A;
+    G := SrgbDecode(Src.Pixels[P + 1] / 255.0) * A;
+    B := SrgbDecode(Src.Pixels[P + 2] / 255.0) * A;
+  end;
+
+begin
+  while Idx <= High(Instances) do
+  begin
+    Inst := Instances[Idx];
+    KindInt := Round(Inst.Params[1]);
+    if KindInt = Ord(lkLayerEnd) then
+    begin
+      Inc(Idx);
+      Exit;
+    end;
+    if KindInt = Ord(lkLayer) then
+    begin
+      Opacity := Inst.Params[0];
+      AngleRad := Inst.Border[1];
+      PivotX := Inst.Border[2];
+      PivotY := Inst.Border[3];
+      LayerFB := CreateFramebuffer(FB.Width, FB.Height);
+      Inc(Idx);
+      RasterizeRange(LayerFB, Instances, TextSys, ImgAtlas, Idx);
+
+      if Opacity > 0.001 then
+      begin
+        X0 := Max(0, Floor(Inst.Clip[0]));
+        Y0 := Max(0, Floor(Inst.Clip[1]));
+        X1 := Min(FB.Width - 1, Ceil(Inst.Clip[2]));
+        Y1 := Min(FB.Height - 1, Ceil(Inst.Clip[3]));
+        if Abs(AngleRad) <= 1e-5 then
+        begin
+          for Y := Y0 to Y1 do
+            for X := X0 to X1 do
+            begin
+              Off := (Y * LayerFB.Width + X) * 4;
+              if LayerFB.Pixels[Off + 3] = 0 then Continue;
+              ReadLinPremul(LayerFB, X, Y, C00[0], C00[1], C00[2], C00[3]);
+              BlendPixel(FB, X, Y, C00[0] * Opacity, C00[1] * Opacity, C00[2] * Opacity, C00[3] * Opacity);
+            end;
+        end
+        else
+        begin
+          CosA := Cos(-AngleRad);
+          SinA := Sin(-AngleRad);
+          for Y := Y0 to Y1 do
+            for X := X0 to X1 do
+            begin
+              PX := (X + 0.5) - PivotX;
+              PY := (Y + 0.5) - PivotY;
+              SX := PivotX + PX * CosA - PY * SinA - 0.5;
+              SY := PivotY + PX * SinA + PY * CosA - 0.5;
+              IX0 := Floor(SX); IY0 := Floor(SY);
+              if (IX0 < -1) or (IY0 < -1) or (IX0 >= LayerFB.Width) or (IY0 >= LayerFB.Height) then Continue;
+              DX := SX - IX0; DY := SY - IY0;
+              ReadLinPremul(LayerFB, IX0, IY0, C00[0], C00[1], C00[2], C00[3]);
+              ReadLinPremul(LayerFB, IX0 + 1, IY0, C10[0], C10[1], C10[2], C10[3]);
+              ReadLinPremul(LayerFB, IX0, IY0 + 1, C01[0], C01[1], C01[2], C01[3]);
+              ReadLinPremul(LayerFB, IX0 + 1, IY0 + 1, C11[0], C11[1], C11[2], C11[3]);
+              for FX := 0 to 3 do
+                C00[FX] := ((C00[FX] * (1.0 - DX) + C10[FX] * DX) * (1.0 - DY) +
+                            (C01[FX] * (1.0 - DX) + C11[FX] * DX) * DY) * Opacity;
+              if C00[3] > 0.001 then
+                BlendPixel(FB, X, Y, C00[0], C00[1], C00[2], C00[3]);
+            end;
+        end;
+      end;
+      Continue;
+    end;
+
+    case KindInt of
+      Ord(lkRect): RasterizeRectOrGradient(FB, Inst, False);
+      Ord(lkShadow): RasterizeShadow(FB, Inst);
+      Ord(lkGlyph): RasterizeGlyph(FB, Inst, TextSys);
+      Ord(lkInset): RasterizeInsetShadow(FB, Inst);
+      Ord(lkGradient): RasterizeRectOrGradient(FB, Inst, True);
+      Ord(lkSegment): RasterizeSegment(FB, Inst);
+      Ord(lkTriangle): RasterizeTriangle(FB, Inst);
+      Ord(lkImage): RasterizeImage(FB, Inst, ImgAtlas);
+      Ord(lkDashed): RasterizeDashedBorder(FB, Inst);
+      Ord(lkRadial): RasterizeRadialGradient(FB, Inst);
+      Ord(lkBackdropBlur): RasterizeBackdropBlur(FB, Inst);
+    end;
+    Inc(Idx);
+  end;
+end;
+
 procedure RasterizeInstancesWithAtlases(var FB: TLuniFramebuffer; const Instances: TLuniInstanceArray;
   TextSys: TLuniTextSystem; ImgAtlas: TLuniImageAtlas);
 var
-  I, KindInt: Integer;
+  Idx: Integer;
 begin
-  for I := 0 to High(Instances) do
-  begin
-    KindInt := Round(Instances[I].Params[1]);
-    case KindInt of
-      Ord(lkRect): RasterizeRectOrGradient(FB, Instances[I], False);
-      Ord(lkShadow): RasterizeShadow(FB, Instances[I]);
-      Ord(lkGlyph): RasterizeGlyph(FB, Instances[I], TextSys);
-      Ord(lkGradient): RasterizeRectOrGradient(FB, Instances[I], True);
-      Ord(lkImage): RasterizeImage(FB, Instances[I], ImgAtlas);
-    end;
-  end;
+  Idx := 0;
+  RasterizeRange(FB, Instances, TextSys, ImgAtlas, Idx);
 end;
 
 procedure RasterizeInstances(var FB: TLuniFramebuffer; const Instances: TLuniInstanceArray);

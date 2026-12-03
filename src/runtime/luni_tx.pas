@@ -43,6 +43,17 @@ type
     HasMotionSpring: Boolean;
   end;
 
+  { Subset of crates/rune::PointerEvent for local pointer/secondary handlers. }
+  TLuniPointerEvent = record
+    X: Single;
+    Y: Single;
+    W: Single;
+    H: Single;
+    WindowX: Single;
+    WindowY: Single;
+    Pressing: Boolean;
+  end;
+
   { Subset of crates/rune::Drag for on_drag handlers. }
   TLuniDrag = record
     Phase: TLuniDragPhase;
@@ -55,7 +66,9 @@ type
     Dx: Single;
     Dy: Single;
     Data: Single;
+    Clicks: LongWord;
     Cancelled: Boolean;
+    Escaped: Boolean;
   end;
 
 procedure TxReset(var Tx: TLuniTx; PressX, PressY: Single; Button: TLuniPointerButton);

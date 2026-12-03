@@ -29,7 +29,7 @@ begin
     try
       P.Execute;
       SL.LoadFromStream(P.Output);
-      if (P.ExitCode = 0) and (SL.Count > 0) then
+      if (P.ExitStatus = 0) and (SL.Count > 0) and FileExists(Trim(SL[0])) then
         Result := Trim(SL[0]);
     except
       Result := '';
@@ -52,12 +52,16 @@ end;
 
 function CmdDoctor: Integer;
 var
-  FpcPath, PaPath: string;
+  FpcPath, LazPath, PaPath: string;
 begin
   WriteLn('luni doctor ', LUNI_VERSION, ' (Free Pascal pure UI framework, zero LCL)');
   FpcPath := FindOnPath('fpc');
   if FpcPath <> '' then WriteLn('[ok] fpc: ', FpcPath)
   else WriteLn('[fail] fpc not found on PATH');
+
+  LazPath := FindOnPath('lazbuild');
+  if LazPath <> '' then WriteLn('[ok] lazbuild: ', LazPath)
+  else WriteLn('[info] lazbuild not installed (pure fpc build.sh + luni.lpk ready)');
 
   PaPath := FindOnPath('pascal-anything');
   if PaPath <> '' then WriteLn('[ok] pascal-anything: ', PaPath)
@@ -69,21 +73,37 @@ begin
   if CheckSharedLib('libfontconfig.so.1') then WriteLn('[ok] libfontconfig.so.1')
   else WriteLn('[warn] libfontconfig.so.1 missing');
 
+  if CheckSharedLib('libharfbuzz.so.0') then WriteLn('[ok] libharfbuzz.so.0')
+  else WriteLn('[info] libharfbuzz.so.0 missing (BiDi / HarfBuzz fallback active)');
+
   if CheckSharedLib('libGL.so.1') then WriteLn('[ok] libGL.so.1 (OpenGL 3.3 Core)')
   else WriteLn('[warn] libGL.so.1 missing (headless CPU luni_ref still works)');
 
   if CheckSharedLib('libX11.so.6') then WriteLn('[ok] libX11.so.6 (native window host)')
   else WriteLn('[warn] libX11.so.6 missing');
 
-  if CheckSharedLib('libvulkan.so.1') then WriteLn('[ok] libvulkan.so.1 (available for Phase 2 Vulkan)')
+  if CheckSharedLib('libvulkan.so.1') then WriteLn('[ok] libvulkan.so.1 (Vulkan SPIR-V / device / upload context ready)')
   else WriteLn('[info] libvulkan.so.1 not loaded');
+
+  if CheckSharedLib('libwayland-client.so.0') then WriteLn('[ok] libwayland-client.so.0 (Wayland client ready)')
+  else WriteLn('[info] libwayland-client.so.0 not found (X11/GLX default)');
+
+  if CheckSharedLib('libatspi.so.0') then WriteLn('[ok] libatspi.so.0 (AT-SPI2 accessibility bridge ready)')
+  else WriteLn('[info] libatspi.so.0 not found (JSON accessibility tree active)');
+
+  if CheckSharedLib('libhunspell-1.7.so.0') then WriteLn('[ok] libhunspell-1.7.so.0 (spell check ready)')
+  else WriteLn('[info] libhunspell-1.7.so.0 not found (built-in fallback active)');
+
+  if CheckSharedLib('libpipewire-0.3.so.0') then WriteLn('[ok] libpipewire-0.3.so.0 (audio media ready)')
+  else if CheckSharedLib('libpulse.so.0') then WriteLn('[ok] libpulse.so.0 (PulseAudio media ready)')
+  else WriteLn('[info] no PipeWire/PulseAudio shared library found');
 
   if FpcPath <> '' then Result := 0 else Result := 1;
 end;
 
 function CmdNew(const TargetDir: string): Integer;
 var
-  AppName, LuniRoot, MainSrc, BuildSrc: string;
+  AppName, LuniRoot, MainSrc, BuildSrc, LpiSrc: string;
   SL: TStringList;
 begin
   if TargetDir = '' then
@@ -148,7 +168,53 @@ begin
       '-Fu"$LUNI_SRC/taffy" -Fu"$LUNI_SRC/image" -Fu"$LUNI_SRC/text" ' +
       '-Fu"$LUNI_SRC/edit" -Fu"$LUNI_SRC/render" -Fu"$LUNI_SRC/gpu" ' +
       '-Fu"$LUNI_SRC/platform" -Fu"$LUNI_SRC/runtime" -Fu"$LUNI_SRC/kit" ' +
-      '-Fu"$LUNI_SRC/tooling" "' + AppName + '.lpr"' + LineEnding;
+      '-Fu"$LUNI_SRC/tooling" -Fu"$LUNI_SRC/highlights" -Fu"$LUNI_SRC/spell" ' +
+      '-Fu"$LUNI_SRC/i18n" -Fu"$LUNI_SRC/fx" -Fu"$LUNI_SRC/mermaid" ' +
+      '-Fu"$LUNI_SRC/notify" -Fu"$LUNI_SRC/perf" -Fu"$LUNI_SRC/media" ' +
+      '-Fu"$LUNI_SRC/knobs" "' + AppName + '.lpr"' + LineEnding;
+
+  LpiSrc :=
+    '<?xml version="1.0" encoding="UTF-8"?>' + LineEnding +
+    '<CONFIG>' + LineEnding +
+    '  <ProjectOptions>' + LineEnding +
+    '    <Version Value="12"/>' + LineEnding +
+    '    <General>' + LineEnding +
+    '      <SessionStorage Value="InProjectDir"/>' + LineEnding +
+    '      <Title Value="' + AppName + '"/>' + LineEnding +
+    '      <UseAppBundle Value="False"/>' + LineEnding +
+    '      <ResourceType Value="res"/>' + LineEnding +
+    '    </General>' + LineEnding +
+    '    <BuildModes>' + LineEnding +
+    '      <Item Name="Default" Default="True"/>' + LineEnding +
+    '    </BuildModes>' + LineEnding +
+    '    <RequiredPackages>' + LineEnding +
+    '      <Item>' + LineEnding +
+    '        <PackageName Value="Luni"/>' + LineEnding +
+    '      </Item>' + LineEnding +
+    '    </RequiredPackages>' + LineEnding +
+    '    <Units>' + LineEnding +
+    '      <Unit>' + LineEnding +
+    '        <Filename Value="' + AppName + '.lpr"/>' + LineEnding +
+    '        <IsPartOfProject Value="True"/>' + LineEnding +
+    '      </Unit>' + LineEnding +
+    '    </Units>' + LineEnding +
+    '  </ProjectOptions>' + LineEnding +
+    '  <CompilerOptions>' + LineEnding +
+    '    <Version Value="11"/>' + LineEnding +
+    '    <SearchPaths>' + LineEnding +
+    '      <IncludeFiles Value="$(ProjOutDir)"/>' + LineEnding +
+    '      <OtherUnitFiles Value="' + LuniRoot + '/src;' + LuniRoot + '/src/core;' +
+      LuniRoot + '/src/motion;' + LuniRoot + '/src/taffy;' + LuniRoot + '/src/image;' +
+      LuniRoot + '/src/text;' + LuniRoot + '/src/edit;' + LuniRoot + '/src/render;' +
+      LuniRoot + '/src/gpu;' + LuniRoot + '/src/platform;' + LuniRoot + '/src/runtime;' +
+      LuniRoot + '/src/kit;' + LuniRoot + '/src/tooling;' + LuniRoot + '/src/highlights;' +
+      LuniRoot + '/src/spell;' + LuniRoot + '/src/i18n;' + LuniRoot + '/src/fx;' +
+      LuniRoot + '/src/mermaid;' + LuniRoot + '/src/notify;' + LuniRoot + '/src/perf;' +
+      LuniRoot + '/src/media;' + LuniRoot + '/src/knobs"/>' + LineEnding +
+    '      <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>' + LineEnding +
+    '    </SearchPaths>' + LineEnding +
+    '  </CompilerOptions>' + LineEnding +
+    '</CONFIG>' + LineEnding;
 
   SL := TStringList.Create;
   try
@@ -156,22 +222,59 @@ begin
     SL.SaveToFile(IncludeTrailingPathDelimiter(TargetDir) + AppName + '.lpr');
     SL.Text := BuildSrc;
     SL.SaveToFile(IncludeTrailingPathDelimiter(TargetDir) + 'build.sh');
+    SL.Text := LpiSrc;
+    SL.SaveToFile(IncludeTrailingPathDelimiter(TargetDir) + AppName + '.lpi');
   finally
     SL.Free;
   end;
 
-  WriteLn('Created pure-Pascal Luni app in ', TargetDir);
+  WriteLn('Created pure-Pascal + Lazarus-ready Luni app in ', TargetDir);
   WriteLn('  cd ', TargetDir, ' && bash build.sh && ./', AppName, ' --tree');
   Result := 0;
 end;
 
+function CmdBuild: Integer;
+var
+  P: TProcess;
+begin
+  if not FileExists('build.sh') then
+  begin
+    WriteLn(StdErr, 'error: build.sh not found in current directory');
+    Exit(1);
+  end;
+  P := TProcess.Create(nil);
+  try
+    P.Executable := '/bin/bash';
+    P.Parameters.Add('build.sh');
+    P.Options := [poWaitOnExit];
+    P.Execute;
+    Result := P.ExitStatus;
+  finally
+    P.Free;
+  end;
+end;
+
+function CmdCheck: Integer;
+var
+  Ok: Boolean;
+begin
+  Ok := FileExists('build.sh') or FileExists('luni.lpk');
+  if Ok then
+    WriteLn('[ok] project structure valid (build.sh / luni.lpk present)')
+  else
+    WriteLn('[warn] no build.sh or luni.lpk in current directory');
+  Result := CmdDoctor;
+end;
+
 procedure PrintHelp;
 begin
-  WriteLn('Luni CLI ', LUNI_VERSION, ' — pure Free Pascal GPU/headless UI framework');
+  WriteLn('Luni CLI ', LUNI_VERSION, ' - pure Free Pascal GPU/headless UI framework');
   WriteLn('');
   WriteLn('Usage: luni <command> [args]');
   WriteLn('  new <dir>     scaffold a new Luni app (zero LCL)');
-  WriteLn('  doctor        check fpc, pascal-anything, and native graphics/font libs');
+  WriteLn('  build         compile the current Luni project via build.sh');
+  WriteLn('  check         verify project manifest and native toolchains');
+  WriteLn('  doctor        check fpc, pascal-anything, and native graphics/font/media libs');
   WriteLn('  version       print version');
 end;
 
@@ -185,6 +288,8 @@ begin
   end;
   Cmd := ParamStr(1);
   if Cmd = 'doctor' then Halt(CmdDoctor)
+  else if Cmd = 'check' then Halt(CmdCheck)
+  else if Cmd = 'build' then Halt(CmdBuild)
   else if Cmd = 'new' then
   begin
     if ParamCount < 2 then Halt(CmdNew(''))

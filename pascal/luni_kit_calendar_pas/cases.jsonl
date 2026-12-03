@@ -1,0 +1,10 @@
+{"fn":"is_leap_year","args":[2024],"ok":true}
+{"fn":"is_leap_year","args":[1900],"ok":false}
+{"fn":"is_leap_year","args":[2000],"ok":true}
+{"fn":"days_in_month","args":[2024,2],"ok":29}
+{"fn":"days_in_month","args":[2025,2],"ok":28}
+{"fn":"weekday_sun0","args":[2026,4,15],"ok":3}
+{"fn":"add_days","args":[2024,2,29,1],"ok":"2024-03-01"}
+{"fn":"add_months_clamped","args":[2024,1,31,1],"ok":"2024-02-29"}
+{"fn":"add_months_clamped","args":[2100,1,31,1],"ok":"2100-02-28"}
+{"fn":"time_format12","args":[14,30,5,true],"ok":"02:30:05 PM"}

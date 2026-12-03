@@ -1,0 +1,17 @@
+{"fn":"parse_immediate_or_batched","args":["immediate"],"ok":1}
+{"fn":"parse_immediate_or_batched","args":["IMMEDIATE"],"ok":1}
+{"fn":"parse_immediate_or_batched","args":[" 1 "],"ok":1}
+{"fn":"parse_immediate_or_batched","args":["true"],"ok":1}
+{"fn":"parse_immediate_or_batched","args":["yes"],"ok":1}
+{"fn":"parse_immediate_or_batched","args":["on"],"ok":1}
+{"fn":"parse_immediate_or_batched","args":["batched"],"ok":0}
+{"fn":"parse_immediate_or_batched","args":[" 0 "],"ok":0}
+{"fn":"parse_immediate_or_batched","args":["false"],"ok":0}
+{"fn":"parse_immediate_or_batched","args":["no"],"ok":0}
+{"fn":"parse_immediate_or_batched","args":["off"],"ok":0}
+{"fn":"parse_immediate_or_batched","args":[""],"ok":-1}
+{"fn":"parse_immediate_or_batched","args":["bogus"],"ok":-1}
+{"fn":"pointer_dispatch_resolve","args":[true,""],"ok":true}
+{"fn":"pointer_dispatch_resolve","args":[true,"off"],"ok":false}
+{"fn":"pointer_dispatch_resolve","args":[false,"1"],"ok":true}
+{"fn":"pointer_dispatch_resolve","args":[false,"unknown"],"ok":false}

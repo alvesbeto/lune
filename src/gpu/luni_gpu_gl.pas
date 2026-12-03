@@ -19,7 +19,9 @@ type
   private
     FInitialized: Boolean;
     FProgram: GLuint;
+    FCompProgram: GLuint;
     FVao: GLuint;
+    FCompVao: GLuint;
     FVbo: GLuint;
     FVboCap: LongWord;
     FTextTex: GLuint;
@@ -29,9 +31,18 @@ type
     FLocImageAtlas: GLint;
     FLocTextAtlasSize: GLint;
     FLocImageAtlasSize: GLint;
+    FCompLocViewport: GLint;
+    FCompLocTex: GLint;
+    FCompLocRect: GLint;
+    FCompLocPivot: GLint;
+    FCompLocAngle: GLint;
+    FCompLocOpacity: GLint;
     FLastGlyphCount: Integer;
     FLastError: string;
     function CompileShader(ShaderType: GLenum; const Src: AnsiString): GLuint;
+    procedure DrawContiguousBatch(const Batch: array of TLuniInstance; Count: LongWord);
+    procedure RenderRangeToFbo(ViewportW, ViewportH: Integer; TargetFbo: GLuint;
+      const Instances: TLuniInstanceArray; var Idx: Integer);
   public
     constructor Create;
     destructor Destroy; override;
@@ -45,6 +56,8 @@ type
 
 function UberVertexShaderSrc: AnsiString;
 function UberFragmentShaderSrc: AnsiString;
+function LayerCompositeVertexShaderSrc: AnsiString;
+function LayerCompositeFragmentShaderSrc: AnsiString;
 
 implementation
 
@@ -80,7 +93,8 @@ begin
     '  float grow = 1.0 + a_params.z * 2.0;' + #10 +
     '  if (kind > 0.5 && kind < 1.5) grow = a_params.z * 3.0 + 1.0;' + #10 +
     '  else if (kind > 1.5 && kind < 2.5) grow = 0.0;' + #10 +
-    '  else if (kind > 6.5 && kind < 7.5) grow = 1.0;' + #10 +
+    '  else if (kind > 2.5 && kind < 3.5) grow = 1.0;' + #10 +
+    '  else if (kind > 4.5 && kind < 9.5) grow = 1.0;' + #10 +
     '  vec2 lo = a_rect.xy - vec2(grow);' + #10 +
     '  vec2 hi = lo + a_rect.zw + vec2(2.0 * grow);' + #10 +
     '  vec2 p = mix(lo, hi, corner);' + #10 +
@@ -152,6 +166,43 @@ begin
     '  }' + #10 +
     '  return v;' + #10 +
     '}' + #10 +
+    'float segment_cov(vec2 p, vec2 a, vec2 b, float hw, bool round_cap) {' + #10 +
+    '  float w = max(hw, 0.5);' + #10 +
+    '  float weight = min(hw * 2.0, 1.0);' + #10 +
+    '  vec2 ab = b - a; float len = length(ab); vec2 ap = p - a; float d;' + #10 +
+    '  if (len < 1e-4) { if (!round_cap) return 0.0; d = length(ap) - w; }' + #10 +
+    '  else {' + #10 +
+    '    vec2 dir = ab / len; float along = dot(ap, dir);' + #10 +
+    '    if (round_cap) { d = length(ap - dir * clamp(along, 0.0, len)) - w; }' + #10 +
+    '    else { float across = abs(dir.x * ap.y - dir.y * ap.x); vec2 q = vec2(abs(along - len * 0.5) - len * 0.5, across - w); d = min(max(q.x, q.y), 0.0) + length(max(q, vec2(0.0))); }' + #10 +
+    '  }' + #10 +
+    '  return clamp(0.5 - d, 0.0, 1.0) * weight;' + #10 +
+    '}' + #10 +
+    'float edge_sd(vec2 p, vec2 a, vec2 b, vec2 c) {' + #10 +
+    '  vec2 e = b - a; float l = max(length(e), 1e-6); vec2 n = vec2(-e.y, e.x) / l;' + #10 +
+    '  float s = (dot(c - a, n) >= 0.0) ? 1.0 : -1.0;' + #10 +
+    '  return dot(p - a, n) * s;' + #10 +
+    '}' + #10 +
+    'bool edge_owns(vec2 p, vec2 a, vec2 b, vec2 c) {' + #10 +
+    '  bool sw = (a.x > b.x) || (a.x == b.x && a.y > b.y);' + #10 +
+    '  vec2 lo = sw ? b : a; vec2 hi = sw ? a : b; vec2 e = hi - lo;' + #10 +
+    '  float side = e.x * (c.y - lo.y) - e.y * (c.x - lo.x);' + #10 +
+    '  float v = e.x * (p.y - lo.y) - e.y * (p.x - lo.x);' + #10 +
+    '  return (side > 0.0) ? (v >= 0.0) : (v < 0.0);' + #10 +
+    '}' + #10 +
+    'float edge_soft(vec2 p, vec2 a, vec2 b, vec2 c) {' + #10 +
+    '  float d = edge_sd(p, a, b, c); vec2 e = b - a;' + #10 +
+    '  float t = dot(p - a, e) / max(dot(e, e), 1e-6);' + #10 +
+    '  if (t < 0.0 || t > 1.0) return (d >= 0.0) ? 1.0 : 0.0;' + #10 +
+    '  return clamp(d + 0.5, 0.0, 1.0);' + #10 +
+    '}' + #10 +
+    'float triangle_cov(vec2 p, vec2 a, vec2 b, vec2 c, uint aa) {' + #10 +
+    '  float cov = 1.0;' + #10 +
+    '  if ((aa & 1u) == 1u) cov *= edge_soft(p, a, b, c); else if (!edge_owns(p, a, b, c)) return 0.0;' + #10 +
+    '  if ((aa & 2u) == 2u) cov *= edge_soft(p, b, c, a); else if (!edge_owns(p, b, c, a)) return 0.0;' + #10 +
+    '  if ((aa & 4u) == 4u) cov *= edge_soft(p, c, a, b); else if (!edge_owns(p, c, a, b)) return 0.0;' + #10 +
+    '  return cov;' + #10 +
+    '}' + #10 +
     'void main() {' + #10 +
     '  if (v_p.x < v_clip.x || v_p.y < v_clip.y || v_p.x > v_clip.z || v_p.y > v_clip.w) discard;' + #10 +
     '  float kind = v_params.y;' + #10 +
@@ -176,9 +227,30 @@ begin
     '      float a = v_fill.a * cov;' + #10 +
     '      vec3 lin = (v_fill.a > 0.0001) ? (v_fill.rgb / v_fill.a) : vec3(0.0);' + #10 +
     '      frag_color = vec4(srgb_encode(lin) * a, a);' + #10 +
-    '    } else {' + #10 +
-    '      discard;' + #10 +
-    '    }' + #10 +
+    '    } else { discard; }' + #10 +
+    '    return;' + #10 +
+    '  }' + #10 +
+    '  if (kind > 2.5 && kind < 3.5) {' + #10 +
+    '    float spread = v_params.x; vec2 ih = max(half_sz - vec2(spread), vec2(0.0));' + #10 +
+    '    float irad = max(min(rad - spread, min(ih.x, ih.y)), 0.0);' + #10 +
+    '    vec2 q = v_p - center - v_uv.xy;' + #10 +
+    '    float outer_cov = clamp(0.5 - rounded_sdf(v_p - center, half_sz, rad), 0.0, 1.0);' + #10 +
+    '    float lit = (v_params.z < 0.3) ? clamp(0.5 - rounded_sdf(q, ih, irad), 0.0, 1.0) : shadow_box(q, ih, v_params.z, irad);' + #10 +
+    '    vec4 ic = v_fill * (outer_cov * (1.0 - clamp(lit, 0.0, 1.0)));' + #10 +
+    '    if (ic.a <= 0.0001) discard;' + #10 +
+    '    frag_color = vec4(srgb_encode(ic.rgb / ic.a) * ic.a, ic.a);' + #10 +
+    '    return;' + #10 +
+    '  }' + #10 +
+    '  if (kind > 4.5 && kind < 5.5) {' + #10 +
+    '    float c = segment_cov(v_p, v_radii.xy, v_radii.zw, v_params.x, v_params.z > 0.5);' + #10 +
+    '    vec4 oc = v_fill * c; if (oc.a <= 0.0001) discard;' + #10 +
+    '    frag_color = vec4(srgb_encode(oc.rgb / oc.a) * oc.a, oc.a);' + #10 +
+    '    return;' + #10 +
+    '  }' + #10 +
+    '  if (kind > 5.5 && kind < 6.5) {' + #10 +
+    '    float c = triangle_cov(v_p, v_radii.xy, v_radii.zw, v_uv.xy, uint(v_params.x + 0.5));' + #10 +
+    '    vec4 oc = v_fill * c; if (oc.a <= 0.0001) discard;' + #10 +
+    '    frag_color = vec4(srgb_encode(oc.rgb / oc.a) * oc.a, oc.a);' + #10 +
     '    return;' + #10 +
     '  }' + #10 +
     '  if (kind > 6.5 && kind < 7.5) {' + #10 +
@@ -190,6 +262,44 @@ begin
     '    vec4 tex = texture(u_image_atlas, atlas_uv);' + #10 +
     '    float a = tex.a * v_fill.a * cov;' + #10 +
     '    frag_color = vec4(tex.rgb * a, a);' + #10 +
+    '    return;' + #10 +
+    '  }' + #10 +
+    '  if (kind > 7.5 && kind < 9.5) {' + #10 +
+    '    discard;' + #10 +
+    '  }' + #10 +
+    '  if (kind > 9.5 && kind < 10.5) {' + #10 +
+    '    float d = rounded_sdf(v_p - center, half_sz, rad); float bw = max(v_params.x, 0.5);' + #10 +
+    '    float ring = clamp(0.5 - d, 0.0, 1.0) - clamp(0.5 - (d + bw), 0.0, 1.0);' + #10 +
+    '    float perim = max(4.0, 2.0 * (max(0.0, v_rect.z - 2.0 * rad) + max(0.0, v_rect.w - 2.0 * rad)) + 6.2831853 * rad);' + #10 +
+    '    float nom = max(1.0, v_uv.x) + max(1.0, v_uv.y);' + #10 +
+    '    float k = perim / (max(floor(perim / nom + 0.5), 1.0) * nom);' + #10 +
+    '    float period = nom * k; float dash = max(1.0, v_uv.x) * k;' + #10 +
+    '    vec2 dp = v_p - center;' + #10 +
+    '    float s = ((atan(dp.y, dp.x) + 3.14159265) / 6.2831853) * perim;' + #10 +
+    '    float a = s + v_uv.z * k - dash * 0.5; float m = a - period * floor(a / period + 0.5);' + #10 +
+    '    float dcov = clamp(dash * 0.5 - abs(m) + 0.5, 0.0, 1.0);' + #10 +
+    '    float tf = clamp((v_p.y - v_rect.y) / max(v_rect.w, 1.0), 0.0, 1.0);' + #10 +
+    '    vec4 oc = mix(v_fill, v_border, tf) * (ring * dcov);' + #10 +
+    '    if (oc.a <= 0.0001) discard;' + #10 +
+    '    frag_color = vec4(srgb_encode(oc.rgb / oc.a) * oc.a, oc.a);' + #10 +
+    '    return;' + #10 +
+    '  }' + #10 +
+    '  if (kind > 10.5 && kind < 11.5) {' + #10 +
+    '    float d = rounded_sdf(v_p - center, half_sz, rad); float cov = clamp(0.5 - d, 0.0, 1.0);' + #10 +
+    '    float t;' + #10 +
+    '    if (v_uv.z > 0.0) t = clamp(length((v_p - v_rect.xy - v_uv.xy) / v_uv.zw), 0.0, 1.0);' + #10 +
+    '    else if (v_uv.z < 0.0) { vec2 q = v_p - v_rect.xy - v_uv.xy; float a = atan(q.x, -q.y) - v_uv.w; float tn = a * 0.159154943; t = tn - floor(tn); }' + #10 +
+    '    else t = clamp(0.5 + dot(v_p - center, v_uv.xy), 0.0, 1.0);' + #10 +
+    '    vec4 oc = mix(v_fill, v_border, t) * cov;' + #10 +
+    '    if (oc.a <= 0.0001) discard;' + #10 +
+    '    frag_color = vec4(srgb_encode(oc.rgb / oc.a) * oc.a, oc.a);' + #10 +
+    '    return;' + #10 +
+    '  }' + #10 +
+    '  if (kind > 12.5) {' + #10 +
+    '    float d = rounded_sdf(v_p - center, half_sz, rad); float cov = clamp(0.5 - d, 0.0, 1.0);' + #10 +
+    '    float a = max(v_fill.a, 0.25) * cov;' + #10 +
+    '    vec3 lin = (v_fill.a > 0.0001) ? (v_fill.rgb / v_fill.a) : vec3(0.18);' + #10 +
+    '    frag_color = vec4(srgb_encode(lin) * a, a);' + #10 +
     '    return;' + #10 +
     '  }' + #10 +
     '  float d = rounded_sdf(v_p - center, half_sz, rad);' + #10 +
@@ -213,6 +323,42 @@ begin
     '}' + #10;
 end;
 
+function LayerCompositeVertexShaderSrc: AnsiString;
+begin
+  Result :=
+    '#version 330 core' + #10 +
+    'uniform vec2 u_viewport;' + #10 +
+    'uniform vec4 u_rect;' + #10 +
+    'uniform vec2 u_pivot;' + #10 +
+    'uniform float u_angle;' + #10 +
+    'out vec2 v_uv;' + #10 +
+    'void main() {' + #10 +
+    '  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));' + #10 +
+    '  vec2 p = mix(u_rect.xy, u_rect.xy + u_rect.zw, corner);' + #10 +
+    '  vec2 q = p - u_pivot;' + #10 +
+    '  float c = cos(u_angle); float s = sin(u_angle);' + #10 +
+    '  vec2 rp = u_pivot + vec2(c * q.x - s * q.y, s * q.x + c * q.y);' + #10 +
+    '  v_uv = vec2(p.x / max(u_viewport.x, 1.0), 1.0 - p.y / max(u_viewport.y, 1.0));' + #10 +
+    '  vec2 ndc = vec2(rp.x / max(u_viewport.x, 1.0) * 2.0 - 1.0, 1.0 - rp.y / max(u_viewport.y, 1.0) * 2.0);' + #10 +
+    '  gl_Position = vec4(ndc, 0.0, 1.0);' + #10 +
+    '}' + #10;
+end;
+
+function LayerCompositeFragmentShaderSrc: AnsiString;
+begin
+  Result :=
+    '#version 330 core' + #10 +
+    'uniform sampler2D u_layer_tex;' + #10 +
+    'uniform float u_opacity;' + #10 +
+    'in vec2 v_uv;' + #10 +
+    'out vec4 frag_color;' + #10 +
+    'void main() {' + #10 +
+    '  vec4 c = texture(u_layer_tex, v_uv) * u_opacity;' + #10 +
+    '  if (c.a <= 0.0001) discard;' + #10 +
+    '  frag_color = c;' + #10 +
+    '}' + #10;
+end;
+
 constructor TLuniGlUberRenderer.Create;
 begin
   inherited Create;
@@ -229,7 +375,9 @@ begin
     if FImageTex <> 0 then glDeleteTextures(1, @FImageTex);
     if FVbo <> 0 then glDeleteBuffers(1, @FVbo);
     if FVao <> 0 then glDeleteVertexArrays(1, @FVao);
+    if FCompVao <> 0 then glDeleteVertexArrays(1, @FCompVao);
     if FProgram <> 0 then glDeleteProgram(FProgram);
+    if FCompProgram <> 0 then glDeleteProgram(FCompProgram);
   end;
   inherited Destroy;
 end;
@@ -306,6 +454,30 @@ begin
   FLocTextAtlasSize := glGetUniformLocation(FProgram, 'u_text_atlas_size');
   FLocImageAtlasSize := glGetUniformLocation(FProgram, 'u_image_atlas_size');
 
+  VS := CompileShader(GL_VERTEX_SHADER, LayerCompositeVertexShaderSrc);
+  if VS <> 0 then
+  begin
+    FS := CompileShader(GL_FRAGMENT_SHADER, LayerCompositeFragmentShaderSrc);
+    if FS <> 0 then
+    begin
+      FCompProgram := glCreateProgram();
+      glAttachShader(FCompProgram, VS);
+      glAttachShader(FCompProgram, FS);
+      glLinkProgram(FCompProgram);
+      glDeleteShader(VS);
+      glDeleteShader(FS);
+      FCompLocViewport := glGetUniformLocation(FCompProgram, 'u_viewport');
+      FCompLocTex := glGetUniformLocation(FCompProgram, 'u_layer_tex');
+      FCompLocRect := glGetUniformLocation(FCompProgram, 'u_rect');
+      FCompLocPivot := glGetUniformLocation(FCompProgram, 'u_pivot');
+      FCompLocAngle := glGetUniformLocation(FCompProgram, 'u_angle');
+      FCompLocOpacity := glGetUniformLocation(FCompProgram, 'u_opacity');
+    end
+    else
+      glDeleteShader(VS);
+  end;
+  glGenVertexArrays(1, @FCompVao);
+
   glGenVertexArrays(1, @FVao);
   glBindVertexArray(FVao);
 
@@ -348,13 +520,114 @@ begin
   Result := True;
 end;
 
+procedure TLuniGlUberRenderer.DrawContiguousBatch(const Batch: array of TLuniInstance; Count: LongWord);
+var
+  NewCap: LongWord;
+begin
+  if Count = 0 then Exit;
+  glUseProgram(FProgram);
+  glBindVertexArray(FVao);
+  glBindBuffer(GL_ARRAY_BUFFER, FVbo);
+  if Count > FVboCap then
+  begin
+    NewCap := NextCapPow2(FVboCap, Count);
+    FVboCap := NewCap;
+    glBufferData(GL_ARRAY_BUFFER, FVboCap * SizeOf(TLuniInstance), nil, GL_STREAM_DRAW);
+  end;
+  glBufferSubData(GL_ARRAY_BUFFER, 0, Count * SizeOf(TLuniInstance), @Batch[0]);
+  glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, Count);
+end;
+
+procedure TLuniGlUberRenderer.RenderRangeToFbo(ViewportW, ViewportH: Integer; TargetFbo: GLuint;
+  const Instances: TLuniInstanceArray; var Idx: Integer);
+var
+  Batch: array of TLuniInstance;
+  BatchCount, KindInt: Integer;
+  LayerFbo, LayerTex: GLuint;
+  LayerInst: TLuniInstance;
+begin
+  SetLength(Batch, 0);
+  BatchCount := 0;
+
+  while Idx <= High(Instances) do
+  begin
+    KindInt := Round(Instances[Idx].Params[1]);
+    if KindInt = Ord(lkLayerEnd) then
+    begin
+      DrawContiguousBatch(Batch, LongWord(BatchCount));
+      Inc(Idx);
+      Exit;
+    end;
+    if KindInt = Ord(lkLayer) then
+    begin
+      DrawContiguousBatch(Batch, LongWord(BatchCount));
+      BatchCount := 0;
+      SetLength(Batch, 0);
+
+      LayerInst := Instances[Idx];
+      Inc(Idx);
+
+      LayerFbo := 0;
+      LayerTex := 0;
+      glGenTextures(1, @LayerTex);
+      glBindTexture(GL_TEXTURE_2D, LayerTex);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ViewportW, ViewportH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nil);
+
+      glGenFramebuffers(1, @LayerFbo);
+      glBindFramebuffer(GL_FRAMEBUFFER, LayerFbo);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, LayerTex, 0);
+      glViewport(0, 0, ViewportW, ViewportH);
+      glClearColor(0.0, 0.0, 0.0, 0.0);
+      glClear(GL_COLOR_BUFFER_BIT);
+
+      RenderRangeToFbo(ViewportW, ViewportH, LayerFbo, Instances, Idx);
+
+      glBindFramebuffer(GL_FRAMEBUFFER, TargetFbo);
+      glViewport(0, 0, ViewportW, ViewportH);
+      if (FCompProgram <> 0) and (LayerInst.Params[0] > 0.001) then
+      begin
+        glUseProgram(FCompProgram);
+        glUniform2f(FCompLocViewport, ViewportW, ViewportH);
+        glUniform1i(FCompLocTex, 0);
+        glUniform4f(FCompLocRect, LayerInst.Rect[0], LayerInst.Rect[1], LayerInst.Rect[2], LayerInst.Rect[3]);
+        glUniform2f(FCompLocPivot, LayerInst.Border[2], LayerInst.Border[3]);
+        glUniform1f(FCompLocAngle, LayerInst.Border[1]);
+        glUniform1f(FCompLocOpacity, LayerInst.Params[0]);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, LayerTex);
+        glBindVertexArray(FCompVao);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+      end;
+
+      glDeleteFramebuffers(1, @LayerFbo);
+      glDeleteTextures(1, @LayerTex);
+      Continue;
+    end;
+
+    if BatchCount >= Length(Batch) then
+      SetLength(Batch, Max(16, Length(Batch) * 2));
+    Batch[BatchCount] := Instances[Idx];
+    Inc(BatchCount);
+    Inc(Idx);
+  end;
+
+  DrawContiguousBatch(Batch, LongWord(BatchCount));
+end;
+
 procedure TLuniGlUberRenderer.RenderFrame(ViewportW, ViewportH: Integer; const Instances: TLuniInstanceArray;
   TextSys: TLuniTextSystem; ImgAtlas: TLuniImageAtlas; ClearR, ClearG, ClearB, ClearA: Single);
 var
-  Count, NewCap: LongWord;
+  Count: LongWord;
+  I, StartIdx: Integer;
+  HasLayers: Boolean;
 begin
   if not FInitialized then Exit;
 
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
   glViewport(0, 0, ViewportW, ViewportH);
   glClearColor(ClearR, ClearG, ClearB, ClearA);
   glClear(GL_COLOR_BUFFER_BIT);
@@ -391,17 +664,21 @@ begin
     ImgAtlas.Dirty := False;
   end;
 
-  glBindVertexArray(FVao);
-  glBindBuffer(GL_ARRAY_BUFFER, FVbo);
-  if Count > FVboCap then
-  begin
-    NewCap := NextCapPow2(FVboCap, Count);
-    FVboCap := NewCap;
-    glBufferData(GL_ARRAY_BUFFER, FVboCap * SizeOf(TLuniInstance), nil, GL_STREAM_DRAW);
-  end;
-  glBufferSubData(GL_ARRAY_BUFFER, 0, Count * SizeOf(TLuniInstance), @Instances[0]);
+  HasLayers := False;
+  for I := 0 to High(Instances) do
+    if Round(Instances[I].Params[1]) = Ord(lkLayer) then
+    begin
+      HasLayers := True;
+      Break;
+    end;
 
-  glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, Count);
+  if not HasLayers then
+    DrawContiguousBatch(Instances, Count)
+  else
+  begin
+    StartIdx := 0;
+    RenderRangeToFbo(ViewportW, ViewportH, 0, Instances, StartIdx);
+  end;
 end;
 
 end.

@@ -10,8 +10,8 @@ interface
 
 uses
   SysUtils, Classes,
-  luni_core_color, luni_core_tok, luni_motion_spring, luni_taffy,
-  luni_image_place, luni_image, luni_tx;
+  luni_core_color, luni_core_tok, luni_core_shape, luni_core_live,
+  luni_motion_spring, luni_taffy, luni_image_place, luni_image, luni_tx;
 
 type
   TLuniKeyCode = (
@@ -23,10 +23,25 @@ type
     lkDelete,
     lkLeft,
     lkRight,
+    lkUp,
+    lkDown,
     lkHome,
     lkEnd,
+    lkPageUp,
+    lkPageDown,
     lkSpace,
     lkChar
+  );
+
+  TLuniCursor = (
+    lcDefault,
+    lcPointer,
+    lcText,
+    lcGrab,
+    lcGrabbing,
+    lcResizeEW,
+    lcResizeNS,
+    lcNotAllowed
   );
 
   TLuniKeyEvent = record
@@ -48,13 +63,24 @@ type
   TLuniDragMethod = procedure(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx) of object;
   TLuniFocusChangeProc = procedure(State: Pointer; Focused: Boolean; var Tx: TLuniTx);
   TLuniFocusChangeMethod = procedure(State: Pointer; Focused: Boolean; var Tx: TLuniTx) of object;
+  TLuniPointerProc = procedure(State: Pointer; const Ev: TLuniPointerEvent; var Tx: TLuniTx);
+  TLuniAnyPressProc = procedure(State: Pointer; Btn: TLuniPointerButton; const Ev: TLuniPointerEvent; var Tx: TLuniTx);
+  TLuniScrollOffsetProc = procedure(State: Pointer; OffsetY, MaxY: Single; var Tx: TLuniTx);
+  TLuniPasteProc = procedure(State: Pointer; const Text: string; var Tx: TLuniTx);
+  TLuniFileDropProc = procedure(State: Pointer; const Files: TStringArray; var Tx: TLuniTx);
 
+  PLiveFloat = ^TLiveFloat;
   TElKind = (ekBox, ekText, ekImage);
 
   TEl = class
   private
     FKind: TElKind;
     FKey: string;
+    FMatchedKey: string;
+    FIsModal: Boolean;
+    FLiveOpacityPtr: PLiveFloat;
+    FLiveOffsetXPtr: PLiveFloat;
+    FLiveOffsetYPtr: PLiveFloat;
     FRole: string;
     FLabel: string;
     FText: string;
@@ -63,22 +89,50 @@ type
     FChecked: Boolean;
     FHasChecked: Boolean;
     FFocusable: Boolean;
+    FDisabled: Boolean;
+    FInert: Boolean;
+    FHasCursor: Boolean;
+    FCursorKind: TLuniCursor;
+    FTooltip: string;
     FStyle: TCompactStyle;
     FFill: TColorLuni;
     FHasFill: Boolean;
     FHoverFill: TColorLuni;
     FHasHoverFill: Boolean;
+    FHasPressFill: Boolean;
+    FPressFill: TColorLuni;
     FGradTop: TColorLuni;
     FGradBottom: TColorLuni;
     FHasGradient: Boolean;
+    FHasRadial: Boolean;
+    FRadialMode: Integer;
+    FRadialCX, FRadialCY, FRadialRX, FRadialRY, FRadialAngle: Single;
+    FRadialC0, FRadialC1: TColorLuni;
     FBorderColor: TColorLuni;
+    FHasHoverBorder: Boolean;
+    FHoverBorder: TColorLuni;
+    FHasPressBorder: Boolean;
+    FPressBorder: TColorLuni;
     FBorderWidth: Single;
+    FHasDashedBorder: Boolean;
+    FDashLen, FGapLen, FDashPhase: Single;
     FRadius: Single;
     FOpacity: Single;
+    FRotateRad: Single;
+    FLayerAlpha: Single;
+    FUsesLayer: Boolean;
+    FHasBackdropBlur: Boolean;
+    FBlurSigma: Single;
+    FBlurTint: TColorLuni;
     FHasShadow: Boolean;
     FShadowOffsetY: Single;
     FShadowSigma: Single;
     FShadowColor: TColorLuni;
+    FHasInsetShadow: Boolean;
+    FInsetOX, FInsetOY, FInsetSigma, FInsetSpread: Single;
+    FInsetColor: TColorLuni;
+    FHasShape: Boolean;
+    FShape: TShape;
     FClipContent: Boolean;
     FScrollY: Boolean;
     FTextColor: TColorLuni;
@@ -99,45 +153,96 @@ type
     FOnDragMethod: TLuniDragMethod;
     FOnFocusChangeProc: TLuniFocusChangeProc;
     FOnFocusChangeMethod: TLuniFocusChangeMethod;
+    FOnDoublePressProc: TLuniPressTxProc;
+    FOnSecondaryPressProc: TLuniPointerProc;
+    FOnMiddlePressProc: TLuniPressTxProc;
+    FOnHoverChangeProc: TLuniFocusChangeProc;
+    FOnPointerMoveProc: TLuniPointerProc;
+    FOnAnyPressProc: TLuniAnyPressProc;
+    FOnScrollOffsetProc: TLuniScrollOffsetProc;
+    FOnPasteProc: TLuniPasteProc;
+    FOnEscapeProc: TLuniPressTxProc;
+    FOnFileDropProc: TLuniFileDropProc;
+    FOnKeyUpProc: TLuniKeyTxProc;
+    FBackgroundPress: Boolean;
+    FPressOnDown: Boolean;
     FChildren: TFPList;
   public
     constructor Create(AKind: TElKind);
     destructor Destroy; override;
 
     function Key(const AKey: string): TEl;
+    function Matched(const AMatchKey: string): TEl;
+    function Modal(Enable: Boolean = True): TEl;
+    function LiveOpacity(APtr: PLiveFloat): TEl;
+    function LiveOffsetX(APtr: PLiveFloat): TEl;
+    function LiveOffsetY(APtr: PLiveFloat): TEl;
     function Role(const ARole: string): TEl;
     function Lbl(const ALabel: string): TEl;
     function Checked(AVal: Boolean): TEl;
     function Focusable(AVal: Boolean): TEl;
+    function Disabled(AVal: Boolean = True): TEl;
+    function Inert(AVal: Boolean = True): TEl;
+    function Cursor(C: TLuniCursor): TEl;
+    function Tooltip(const S: string): TEl;
 
-    function Size(W, H: Single): TEl;
-    function MaxW(W: Single): TEl;
+    function W(AW: Single): TEl;
+    function H(AH: Single): TEl;
+    function Size(AW, AH: Single): TEl;
+    function MaxW(AW: Single): TEl;
     function Wrap(Enable: Boolean = True): TEl;
     function WFull: TEl;
     function HFull: TEl;
+    function WFrac(F: Single): TEl;
+    function HFrac(F: Single): TEl;
     function FlexRow: TEl;
     function FlexCol: TEl;
+    function WrapFlex(Enable: Boolean = True): TEl;
+    function EqualColumns(Cols: Integer): TEl;
+    function GridCols(const Tracks: array of Single): TEl;
     function Center: TEl;
+    function ItemsStart: TEl;
+    function ItemsCenter: TEl;
+    function ItemsEnd: TEl;
+    function JustifyStart: TEl;
+    function JustifyCenter: TEl;
+    function JustifyEnd: TEl;
     function JustifyBetween: TEl;
     function Gap(V: Single): TEl;
     function Padding(V: Single): TEl;
+    function Px(V: Single): TEl;
+    function Py(V: Single): TEl;
+    function Margin(V: Single): TEl;
     function Grow(V: Single = 1.0): TEl;
+    function Shrink(V: Single): TEl;
     function Absolute(X, Y: Single): TEl;
 
     function Radius(R: Single): TEl;
     function Opacity(A: Single): TEl;
+    function Rotate(AngleRad: Single): TEl;
+    function LayerAlpha(A: Single): TEl;
+    function BackdropBlur(Sigma: Single; const Tint: TColorLuni): TEl;
     function ClipContent(Enable: Boolean = True): TEl;
     function ScrollY(Enable: Boolean = True): TEl;
     function Fill(const C: TColorLuni): TEl;
     function HoverFill(const C: TColorLuni): TEl;
+    function PressFill(const C: TColorLuni): TEl;
     function Gradient(const TopC, BottomC: TColorLuni): TEl;
+    function RadialGradient(CX, CY, RX, RY: Single; const C0, C1: TColorLuni): TEl;
+    function AngledGradient(AngleRad: Single; const C0, C1: TColorLuni): TEl;
     function Shadow(OffsetY, Sigma: Single; const C: TColorLuni): TEl;
-    function Border(W: Single; const C: TColorLuni): TEl;
+    function InsetShadow(OX, OY, Sigma, Spread: Single; const C: TColorLuni): TEl;
+    function Border(ABorderW: Single; const C: TColorLuni): TEl;
+    function HoverBorder(const C: TColorLuni): TEl;
+    function PressBorder(const C: TColorLuni): TEl;
+    function DashedBorder(ABorderW, ADash, AGap, APhase: Single; const C: TColorLuni): TEl;
+    function Shape(const S: TShape): TEl;
     function Color(const C: TColorLuni): TEl;
     function Font(const S: TLuniTextStyle): TEl;
     function Fit(AFit: TSurfaceFit): TEl;
     function Filter(AFilter: TImageFilter): TEl;
     function Motion(const S: TSpring): TEl;
+    function PressOnDown: TEl;
 
     function OnPress(Handler: TLuniPressProc): TEl; overload;
     function OnPress(Handler: TLuniPressMethod): TEl; overload;
@@ -150,10 +255,34 @@ type
     function OnDrag(Handler: TLuniDragMethod): TEl; overload;
     function OnFocusChange(Handler: TLuniFocusChangeProc): TEl; overload;
     function OnFocusChange(Handler: TLuniFocusChangeMethod): TEl; overload;
+    function OnDoublePress(Handler: TLuniPressTxProc): TEl;
+    function OnSecondaryPress(Handler: TLuniPointerProc): TEl;
+    function OnMiddlePress(Handler: TLuniPressTxProc): TEl;
+    function OnHoverChange(Handler: TLuniFocusChangeProc): TEl;
+    function OnPointerMove(Handler: TLuniPointerProc): TEl;
+    function OnAnyPress(Handler: TLuniAnyPressProc): TEl;
+    function OnScrollOffset(Handler: TLuniScrollOffsetProc): TEl;
+    function OnPaste(Handler: TLuniPasteProc): TEl;
+    function OnEscape(Handler: TLuniPressTxProc): TEl;
+    function OnFileDrop(Handler: TLuniFileDropProc): TEl;
+    function OnKeyUp(Handler: TLuniKeyTxProc): TEl;
+    function OnBackgroundPress(Handler: TLuniPressProc): TEl;
+    function OnBackgroundPressTx(Handler: TLuniPressTxProc): TEl;
     function Child(C: TEl): TEl;
 
     property Kind: TElKind read FKind;
     property KeyStr: string read FKey;
+    property MatchedKeyStr: string read FMatchedKey;
+    property IsModal: Boolean read FIsModal;
+    property LiveOpacityPtr: PLiveFloat read FLiveOpacityPtr;
+    property LiveOffsetXPtr: PLiveFloat read FLiveOffsetXPtr;
+    property LiveOffsetYPtr: PLiveFloat read FLiveOffsetYPtr;
+    property RotateRad: Single read FRotateRad;
+    property LayerAlphaVal: Single read FLayerAlpha;
+    property UsesLayer: Boolean read FUsesLayer;
+    property HasBackdropBlur: Boolean read FHasBackdropBlur;
+    property BlurSigma: Single read FBlurSigma;
+    property BlurTint: TColorLuni read FBlurTint;
     property RoleStr: string read FRole;
     property LabelStr: string read FLabel;
     property TextStr: string read FText;
@@ -162,22 +291,56 @@ type
     property IsChecked: Boolean read FChecked;
     property HasChecked: Boolean read FHasChecked;
     property IsFocusable: Boolean read FFocusable;
+    property IsDisabled: Boolean read FDisabled;
+    property IsInert: Boolean read FInert;
+    property HasCursor: Boolean read FHasCursor;
+    property CursorKind: TLuniCursor read FCursorKind;
+    property TooltipStr: string read FTooltip;
+    property BackgroundPress: Boolean read FBackgroundPress;
+    property PressOnDownActive: Boolean read FPressOnDown;
     property Style: TCompactStyle read FStyle;
     property FillColor: TColorLuni read FFill;
     property HasFill: Boolean read FHasFill;
     property HoverFillColor: TColorLuni read FHoverFill;
     property HasHoverFill: Boolean read FHasHoverFill;
+    property PressFillColor: TColorLuni read FPressFill;
+    property HasPressFill: Boolean read FHasPressFill;
     property GradTop: TColorLuni read FGradTop;
     property GradBottom: TColorLuni read FGradBottom;
     property HasGradient: Boolean read FHasGradient;
+    property HasRadial: Boolean read FHasRadial;
+    property RadialMode: Integer read FRadialMode;
+    property RadialCX: Single read FRadialCX;
+    property RadialCY: Single read FRadialCY;
+    property RadialRX: Single read FRadialRX;
+    property RadialRY: Single read FRadialRY;
+    property RadialAngle: Single read FRadialAngle;
+    property RadialC0: TColorLuni read FRadialC0;
+    property RadialC1: TColorLuni read FRadialC1;
     property BorderColor: TColorLuni read FBorderColor;
+    property HasHoverBorder: Boolean read FHasHoverBorder;
+    property HoverBorderColor: TColorLuni read FHoverBorder;
+    property HasPressBorder: Boolean read FHasPressBorder;
+    property PressBorderColor: TColorLuni read FPressBorder;
     property BorderWidth: Single read FBorderWidth;
+    property HasDashedBorder: Boolean read FHasDashedBorder;
+    property DashLen: Single read FDashLen;
+    property GapLen: Single read FGapLen;
+    property DashPhase: Single read FDashPhase;
     property CornerRadius: Single read FRadius;
     property OpacityVal: Single read FOpacity;
     property HasShadow: Boolean read FHasShadow;
     property ShadowOffsetY: Single read FShadowOffsetY;
     property ShadowSigma: Single read FShadowSigma;
     property ShadowColor: TColorLuni read FShadowColor;
+    property HasInsetShadow: Boolean read FHasInsetShadow;
+    property InsetOX: Single read FInsetOX;
+    property InsetOY: Single read FInsetOY;
+    property InsetSigma: Single read FInsetSigma;
+    property InsetSpread: Single read FInsetSpread;
+    property InsetColor: TColorLuni read FInsetColor;
+    property HasShape: Boolean read FHasShape;
+    property ShapeData: TShape read FShape;
     property IsClipped: Boolean read FClipContent;
     property IsScrollY: Boolean read FScrollY;
     property TextColor: TColorLuni read FTextColor;
@@ -198,6 +361,17 @@ type
     property OnDragMethod: TLuniDragMethod read FOnDragMethod;
     property OnFocusChangeProc: TLuniFocusChangeProc read FOnFocusChangeProc;
     property OnFocusChangeMethod: TLuniFocusChangeMethod read FOnFocusChangeMethod;
+    property OnDoublePressProc: TLuniPressTxProc read FOnDoublePressProc;
+    property OnSecondaryPressProc: TLuniPointerProc read FOnSecondaryPressProc;
+    property OnMiddlePressProc: TLuniPressTxProc read FOnMiddlePressProc;
+    property OnHoverChangeProc: TLuniFocusChangeProc read FOnHoverChangeProc;
+    property OnPointerMoveProc: TLuniPointerProc read FOnPointerMoveProc;
+    property OnAnyPressProc: TLuniAnyPressProc read FOnAnyPressProc;
+    property OnScrollOffsetProc: TLuniScrollOffsetProc read FOnScrollOffsetProc;
+    property OnPasteProc: TLuniPasteProc read FOnPasteProc;
+    property OnEscapeProc: TLuniPressTxProc read FOnEscapeProc;
+    property OnFileDropProc: TLuniFileDropProc read FOnFileDropProc;
+    property OnKeyUpProc: TLuniKeyTxProc read FOnKeyUpProc;
     function ChildCount: Integer;
     function ChildAt(Idx: Integer): TEl;
   end;
@@ -207,12 +381,18 @@ function LuniCol: TEl;
 function LuniRow: TEl;
 function LuniText(const S: string): TEl;
 function LuniPixels(const Pix: TLuniPixels): TEl;
+function LuniCanvas(const S: TShape): TEl;
 
 implementation
 
 function LuniEl: TEl; begin Result := TEl.Create(ekBox); end;
 function LuniCol: TEl; begin Result := TEl.Create(ekBox).FlexCol; end;
 function LuniRow: TEl; begin Result := TEl.Create(ekBox).FlexRow; end;
+
+function LuniCanvas(const S: TShape): TEl;
+begin
+  Result := TEl.Create(ekBox).Shape(S);
+end;
 
 function LuniText(const S: string): TEl;
 begin
@@ -242,6 +422,9 @@ begin
   FTextColor := COLOR_WHITE;
   FTextStyle := TypeBody;
   FOpacity := 1.0;
+  FLayerAlpha := 1.0;
+  FRotateRad := 0.0;
+  FUsesLayer := False;
   FMaxWidth := -1.0;
   FImageFit := sfFit;
   FImageFilter := ifLinear;
@@ -259,35 +442,75 @@ begin
 end;
 
 function TEl.Key(const AKey: string): TEl; begin FKey := AKey; Result := Self; end;
+function TEl.Matched(const AMatchKey: string): TEl; begin FMatchedKey := AMatchKey; Result := Self; end;
+function TEl.Modal(Enable: Boolean): TEl; begin FIsModal := Enable; Result := Self; end;
+function TEl.LiveOpacity(APtr: PLiveFloat): TEl; begin FLiveOpacityPtr := APtr; Result := Self; end;
+function TEl.LiveOffsetX(APtr: PLiveFloat): TEl; begin FLiveOffsetXPtr := APtr; Result := Self; end;
+function TEl.LiveOffsetY(APtr: PLiveFloat): TEl; begin FLiveOffsetYPtr := APtr; Result := Self; end;
 function TEl.Role(const ARole: string): TEl; begin FRole := ARole; Result := Self; end;
 function TEl.Lbl(const ALabel: string): TEl; begin FLabel := ALabel; Result := Self; end;
 function TEl.Checked(AVal: Boolean): TEl; begin FHasChecked := True; FChecked := AVal; Result := Self; end;
 function TEl.Focusable(AVal: Boolean): TEl; begin FFocusable := AVal; Result := Self; end;
+function TEl.Disabled(AVal: Boolean): TEl; begin FDisabled := AVal; Result := Self; end;
+function TEl.Inert(AVal: Boolean): TEl; begin FInert := AVal; Result := Self; end;
+function TEl.Cursor(C: TLuniCursor): TEl; begin FHasCursor := True; FCursorKind := C; Result := Self; end;
+function TEl.Tooltip(const S: string): TEl; begin FTooltip := S; Result := Self; end;
 
-function TEl.Size(W, H: Single): TEl;
+function TEl.W(AW: Single): TEl;
 begin
-  FStyle.Width := DimPoints(W);
-  FStyle.Height := DimPoints(H);
+  FStyle.Width := DimPoints(AW);
   Result := Self;
 end;
 
-function TEl.MaxW(W: Single): TEl;
+function TEl.H(AH: Single): TEl;
 begin
-  FMaxWidth := W;
-  FStyle.MaxWidth := DimPoints(W);
+  FStyle.Height := DimPoints(AH);
+  Result := Self;
+end;
+
+function TEl.Size(AW, AH: Single): TEl;
+begin
+  FStyle.Width := DimPoints(AW);
+  FStyle.Height := DimPoints(AH);
+  Result := Self;
+end;
+
+function TEl.MaxW(AW: Single): TEl;
+begin
+  FMaxWidth := AW;
+  FStyle.MaxWidth := DimPoints(AW);
   Result := Self;
 end;
 
 function TEl.Wrap(Enable: Boolean): TEl; begin FWrapText := Enable; Result := Self; end;
 function TEl.WFull: TEl; begin FStyle.Width := DimPercent(1.0); Result := Self; end;
 function TEl.HFull: TEl; begin FStyle.Height := DimPercent(1.0); Result := Self; end;
+function TEl.WFrac(F: Single): TEl; begin FStyle.Width := DimPercent(F); Result := Self; end;
+function TEl.HFrac(F: Single): TEl; begin FStyle.Height := DimPercent(F); Result := Self; end;
 function TEl.FlexRow: TEl; begin FStyle.FlexDirection := fdRow; Result := Self; end;
 function TEl.FlexCol: TEl; begin FStyle.FlexDirection := fdColumn; Result := Self; end;
+function TEl.WrapFlex(Enable: Boolean): TEl; begin FStyle.FlexWrap := Enable; Result := Self; end;
+function TEl.EqualColumns(Cols: Integer): TEl; begin FStyle.GridColumns := Cols; Result := Self; end;
+function TEl.GridCols(const Tracks: array of Single): TEl;
+begin
+  SetGridTemplateCols(FStyle, Tracks);
+  Result := Self;
+end;
 function TEl.Center: TEl; begin FStyle.JustifyContent := jmCenter; FStyle.AlignItems := amCenter; Result := Self; end;
+function TEl.ItemsStart: TEl; begin FStyle.AlignItems := amStart; Result := Self; end;
+function TEl.ItemsCenter: TEl; begin FStyle.AlignItems := amCenter; Result := Self; end;
+function TEl.ItemsEnd: TEl; begin FStyle.AlignItems := amEnd; Result := Self; end;
+function TEl.JustifyStart: TEl; begin FStyle.JustifyContent := jmStart; Result := Self; end;
+function TEl.JustifyCenter: TEl; begin FStyle.JustifyContent := jmCenter; Result := Self; end;
+function TEl.JustifyEnd: TEl; begin FStyle.JustifyContent := jmEnd; Result := Self; end;
 function TEl.JustifyBetween: TEl; begin FStyle.JustifyContent := jmSpaceBetween; FStyle.AlignItems := amCenter; Result := Self; end;
 function TEl.Gap(V: Single): TEl; begin FStyle.GapRow := V; FStyle.GapCol := V; Result := Self; end;
 function TEl.Padding(V: Single): TEl; begin FStyle.Padding := EdgesAll(V); Result := Self; end;
+function TEl.Px(V: Single): TEl; begin FStyle.Padding.Left := V; FStyle.Padding.Right := V; Result := Self; end;
+function TEl.Py(V: Single): TEl; begin FStyle.Padding.Top := V; FStyle.Padding.Bottom := V; Result := Self; end;
+function TEl.Margin(V: Single): TEl; begin FStyle.Margin := EdgesAll(V); Result := Self; end;
 function TEl.Grow(V: Single): TEl; begin FStyle.FlexGrow := V; Result := Self; end;
+function TEl.Shrink(V: Single): TEl; begin FStyle.FlexShrink := V; Result := Self; end;
 
 function TEl.Absolute(X, Y: Single): TEl;
 begin
@@ -310,6 +533,7 @@ begin
 end;
 function TEl.Fill(const C: TColorLuni): TEl; begin FHasFill := True; FFill := C; Result := Self; end;
 function TEl.HoverFill(const C: TColorLuni): TEl; begin FHasHoverFill := True; FHoverFill := C; Result := Self; end;
+function TEl.PressFill(const C: TColorLuni): TEl; begin FHasPressFill := True; FPressFill := C; Result := Self; end;
 
 function TEl.Gradient(const TopC, BottomC: TColorLuni): TEl;
 begin
@@ -318,6 +542,25 @@ begin
   FGradBottom := BottomC;
   FHasFill := True;
   FFill := TopC;
+  Result := Self;
+end;
+
+function TEl.RadialGradient(CX, CY, RX, RY: Single; const C0, C1: TColorLuni): TEl;
+begin
+  FHasRadial := True;
+  FRadialMode := 1;
+  FRadialCX := CX; FRadialCY := CY; FRadialRX := RX; FRadialRY := RY;
+  FRadialAngle := 0.0;
+  FRadialC0 := C0; FRadialC1 := C1;
+  Result := Self;
+end;
+
+function TEl.AngledGradient(AngleRad: Single; const C0, C1: TColorLuni): TEl;
+begin
+  FHasRadial := True;
+  FRadialMode := 0;
+  FRadialAngle := AngleRad;
+  FRadialC0 := C0; FRadialC1 := C1;
   Result := Self;
 end;
 
@@ -330,7 +573,58 @@ begin
   Result := Self;
 end;
 
-function TEl.Border(W: Single; const C: TColorLuni): TEl; begin FBorderWidth := W; FBorderColor := C; Result := Self; end;
+function TEl.InsetShadow(OX, OY, Sigma, Spread: Single; const C: TColorLuni): TEl;
+begin
+  FHasInsetShadow := True;
+  FInsetOX := OX; FInsetOY := OY; FInsetSigma := Sigma; FInsetSpread := Spread;
+  FInsetColor := C;
+  Result := Self;
+end;
+
+function TEl.Border(ABorderW: Single; const C: TColorLuni): TEl; begin FBorderWidth := ABorderW; FBorderColor := C; Result := Self; end;
+function TEl.HoverBorder(const C: TColorLuni): TEl; begin FHasHoverBorder := True; FHoverBorder := C; Result := Self; end;
+function TEl.PressBorder(const C: TColorLuni): TEl; begin FHasPressBorder := True; FPressBorder := C; Result := Self; end;
+function TEl.DashedBorder(ABorderW, ADash, AGap, APhase: Single; const C: TColorLuni): TEl;
+begin
+  FHasDashedBorder := True;
+  FBorderWidth := ABorderW;
+  FDashLen := ADash;
+  FGapLen := AGap;
+  FDashPhase := APhase;
+  FBorderColor := C;
+  Result := Self;
+end;
+
+function TEl.Shape(const S: TShape): TEl;
+begin
+  FHasShape := True;
+  FShape := S;
+  Result := Self;
+end;
+
+function TEl.Rotate(AngleRad: Single): TEl;
+begin
+  FRotateRad := AngleRad;
+  FUsesLayer := True;
+  Result := Self;
+end;
+
+function TEl.LayerAlpha(A: Single): TEl;
+begin
+  if A < 0.0 then FLayerAlpha := 0.0
+  else if A > 1.0 then FLayerAlpha := 1.0
+  else FLayerAlpha := A;
+  FUsesLayer := True;
+  Result := Self;
+end;
+
+function TEl.BackdropBlur(Sigma: Single; const Tint: TColorLuni): TEl;
+begin
+  FHasBackdropBlur := True;
+  FBlurSigma := Sigma;
+  FBlurTint := Tint;
+  Result := Self;
+end;
 function TEl.Color(const C: TColorLuni): TEl; begin FTextColor := C; Result := Self; end;
 function TEl.Font(const S: TLuniTextStyle): TEl; begin FTextStyle := S; Result := Self; end;
 function TEl.Fit(AFit: TSurfaceFit): TEl; begin FImageFit := AFit; Result := Self; end;
@@ -349,6 +643,33 @@ function TEl.OnFocusChange(Handler: TLuniFocusChangeProc): TEl;
 begin FOnFocusChangeProc := Handler; Result := Self; end;
 function TEl.OnFocusChange(Handler: TLuniFocusChangeMethod): TEl;
 begin FOnFocusChangeMethod := Handler; Result := Self; end;
+function TEl.OnDoublePress(Handler: TLuniPressTxProc): TEl;
+begin FOnDoublePressProc := Handler; Result := Self; end;
+function TEl.OnSecondaryPress(Handler: TLuniPointerProc): TEl;
+begin FOnSecondaryPressProc := Handler; Result := Self; end;
+function TEl.OnMiddlePress(Handler: TLuniPressTxProc): TEl;
+begin FOnMiddlePressProc := Handler; Result := Self; end;
+function TEl.OnHoverChange(Handler: TLuniFocusChangeProc): TEl;
+begin FOnHoverChangeProc := Handler; Result := Self; end;
+function TEl.OnPointerMove(Handler: TLuniPointerProc): TEl;
+begin FOnPointerMoveProc := Handler; Result := Self; end;
+function TEl.OnAnyPress(Handler: TLuniAnyPressProc): TEl;
+begin FOnAnyPressProc := Handler; Result := Self; end;
+function TEl.OnScrollOffset(Handler: TLuniScrollOffsetProc): TEl;
+begin FOnScrollOffsetProc := Handler; Result := Self; end;
+function TEl.OnPaste(Handler: TLuniPasteProc): TEl;
+begin FOnPasteProc := Handler; Result := Self; end;
+function TEl.OnEscape(Handler: TLuniPressTxProc): TEl;
+begin FOnEscapeProc := Handler; Result := Self; end;
+function TEl.OnFileDrop(Handler: TLuniFileDropProc): TEl;
+begin FOnFileDropProc := Handler; Result := Self; end;
+function TEl.OnKeyUp(Handler: TLuniKeyTxProc): TEl;
+begin FOnKeyUpProc := Handler; Result := Self; end;
+function TEl.OnBackgroundPress(Handler: TLuniPressProc): TEl;
+begin FOnPressProc := Handler; FBackgroundPress := True; FFocusable := False; Result := Self; end;
+function TEl.OnBackgroundPressTx(Handler: TLuniPressTxProc): TEl;
+begin FOnPressTxProc := Handler; FBackgroundPress := True; FFocusable := False; Result := Self; end;
+function TEl.PressOnDown: TEl; begin FPressOnDown := True; Result := Self; end;
 
 function TEl.Child(C: TEl): TEl;
 begin

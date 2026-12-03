@@ -1,35 +1,36 @@
 ---
-description: Spec 06 — luni_el, TLuniRuntime, ciclo Measurement -> Measured -> Apply, hit-test, foco, ponteiro e scroll.
+description: Spec 06 — luni_el, TLuniRuntime, Measure -> Measured -> Apply pipeline, Matched flight, Modal isolation, LiveFloat, Cx, hit-test, focus, pointer and scroll.
 alwaysApply: false
 ---
 
-# Spec 06: `luni_el` e `TLuniRuntime` — Árvore Declarativa e Runtime Retido
+# Spec 06: `luni_el` & `TLuniRuntime` — Declarative Tree & Retained Runtime
 
-## Escopo e Origem em Rune
+## Scope & Upstream Rune Sources
 
 - `rune/el`: `/home/beto/Documentos/dev/Repositorios/rune/crates/rune/src/el/`
 - `rune/runtime`: `/home/beto/Documentos/dev/Repositorios/rune/crates/rune/src/runtime/`
-- `rune/lib.rs`: facade pública `el()`, `col()`, `row()`, `text()`, `Env`, `Runtime`.
+- `rune/lib.rs`: public facade `el()`, `col()`, `row()`, `text()`, `Cx`, `Env`, `Runtime`.
 
-## Capacidades e Contratos Pascal (`src/runtime/`)
+## Pascal Contracts (`src/runtime/`)
 
-1. **Construtores Declarativos (`luni_el.pas`)**:
-   - `TEl` com interface encadeável (fluent builder):
-     - `LuniEl`, `LuniCol`, `LuniRow`, `LuniText(const S: string)`, `LuniPixels(const Pix: TLuniPixels)`
-     - Métodos: `.Key(...)`, `.Size(W, H)`, `.WFull`, `.HFull`, `.Center`, `.JustifyBetween`, `.Gap(V)`, `.Padding(V)`, `.Radius(R)`, `.Fill(C)`, `.HoverFill(C)`, `.Gradient(Top, Bottom)`, `.Shadow(OffsetY, Sigma, C)`, `.Border(W, C)`, `.Color(C)`, `.Font(Style)`, `.Wrap(B)`, `.MaxW(W)`, `.ClipContent(B)`, `.ScrollY(B)`, `.Absolute(X, Y)`, `.Role(R)`, `.Lbl(L)`, `.Checked(B)`, `.Focusable(B)`, `.Motion(S)`, `.OnPress(Handler)`, `.OnPressTx(Handler, var Tx: TLuniTx)`, `.OnKey(Handler)`, `.OnKeyTx(Handler -> Boolean)`, `.OnDrag(Handler, var Drag, var Tx)`, `.OnFocusChange(Handler, Focused, var Tx)`, `.Child(C)`.
-     - `TLuniTx` (`luni_tx.pas`): subconjunto de `rune::Tx` — `TxInstant`, `TxAnimated`, `TxSettle`, `TxLiveOnly`, `TxSetMotion`, `MergeCommit`, `press_point` via `PressX`/`PressY`.
-2. **Runtime Retido (`luni_runtime.pas`)**:
-   - **Passo 1 (`Frame(dt)` / `CatchUpMotion`)**: avança clock virtual/real e atualiza poses de molas ativas antes de callbacks.
-   - **Passo 2 (`Measure`)**: executa `View(State, Cx)` → achata `TEl` em nós retidos (`TRetainedNode`) — preservando `FlexShrink = 0` para filhos de containers `.ScrollY(True)` — → mede texto → executa `TLuniLayoutStore.ComputeLayout(W, H)` produzindo `TLuniMeasured`.
-   - **Passo 3 (`Apply`)**: reconcilia nós por `Key` / posição estrutural no `TAnimationStore` (retarget automático de posição/tamanho/fill/radius com a mola declarada em `.Motion(...)`, preservando velocidade contínua!) e calcula limites de rolagem (`FScrolls[SIdx].MaxY`) por container `.ScrollY`.
-   - **Passo 4 (`StepMotion` + `Build`)**: amostra posições/cores/raios/scroll correntes, propaga clipping hierárquico (`ClipX0..ClipY1`) aos filhos em pintura e hit-test, constrói instâncias `TLuniInstance` em pixels físicos (`Points * Scale`).
-   - **Interação**: `Find(Key, out X, out Y)`, `Presented(Key, out Rect)`, `PointerMove(X, Y)`, `PointerDown(X, Y)`, `PointerUp(X, Y)`, `PointerWheel(X, Y, DeltaX, DeltaY)`, `KeyDown(...)`, `CycleFocus(...)`, `ScrollOffset(Key)`, `ScrollMax(Key)`, `Pressing`.
-   - **Semântica de ponteiro (fatia Rune `pointer_dispatch_tests`)**: release dispara `on_press`/`on_press_tx`; captura mantém `on_drag` em Down/Move/Up com `Drag.Data` preservado; foco blur ao clicar fora; `on_key_tx` que retorna `true` consome a tecla.
-   - **Invariante crítica (paridade `examples/hello`)**: Ao clicar no switch, `State.On` muda, o `knob` retargeta `x` de `2.0` para `18.0` com mola `SPRING_SNAPPY` e viaja continuamente ao longo dos frames (`off < mid < on`, chegando em `off + 16.0` ao assentar).
+1. **Declarative Builders (`luni_el.pas`)**:
+   - Fluent `TEl` builder with constructors `LuniEl`, `LuniCol`, `LuniRow`, `LuniText(S)`, `LuniPixels(Pix)`, `LuniCanvas(Shape)`.
+   - Layout & sizing methods: `.Key(...)`, `.Matched(MatchKey)`, `.Modal(B)`, `.LiveOpacity(Ptr)`, `.LiveOffsetX(Ptr)`, `.LiveOffsetY(Ptr)`, `.W(...)`, `.H(...)`, `.Size(AW, AH)`, `.WFull`, `.HFull`, `.WFrac(...)`, `.HFrac(...)`, `.WrapFlex`, `.EqualColumns(N)`, `.Center`, `.ItemsStart`, `.ItemsCenter`, `.ItemsEnd`, `.JustifyStart`, `.JustifyCenter`, `.JustifyEnd`, `.JustifyBetween`, `.Gap(V)`, `.Padding(V)`, `.Px(V)`, `.Py(V)`, `.Margin(V)`, `.Shrink(V)`, `.ClipContent(B)`, `.ScrollY(B)`, `.Absolute(X, Y)`.
+   - Visual & semantic methods: `.Radius(R)`, `.Fill(C)`, `.HoverFill(C)`, `.PressFill(C)`, `.Gradient(Top, Bottom)`, `.RadialGradient(...)`, `.AngledGradient(...)`, `.Shadow(OffsetY, Sigma, C)`, `.InsetShadow(...)`, `.Border(W, C)`, `.HoverBorder(C)`, `.PressBorder(C)`, `.DashedBorder(...)`, `.Shape(S)`, `.Color(C)`, `.Font(Style)`, `.Wrap(B)`, `.MaxW(W)`, `.Role(R)`, `.Lbl(L)`, `.Checked(B)`, `.Focusable(B)`, `.Motion(S)`.
+   - Event handlers: `.OnPress(...)`, `.OnPressTx(...)`, `.OnDoublePress(...)`, `.OnSecondaryPress(...)`, `.OnMiddlePress(...)`, `.OnHoverChange(...)`, `.OnPointerMove(...)`, `.OnAnyPress(...)`, `.OnScrollOffset(...)`, `.OnPaste(...)`, `.OnEscape(...)`, `.OnKey(...)`, `.OnKeyTx(...)`, `.OnDrag(...)`, `.OnFocusChange(...)`, `.Child(C)`.
+   - `TLuniTx`, `TLuniDrag`, and `TLuniPointerEvent` (`luni_tx.pas`): `TxInstant`, `TxAnimated`, `TxSettle`, `TxLiveOnly`, `TxSetMotion`, `MergeCommit`, `Clicks`, `Escaped`.
+2. **Retained Runtime (`luni_runtime.pas`)**:
+   - **Step 1 (`Frame(Dt)`)**: advances clock, runs `MeasureAndApply` if dirty, steps all bound `LiveOpacityPtr` / `LiveOffsetXPtr` / `LiveOffsetYPtr` handles via `LiveFloatStep` (zero tree rebuild required), and emits `FInstances`.
+   - **Step 2 (`Measure`)**: executes `View(State)`, flattens `TEl` into retained nodes (`FlexShrink = 0` preserved inside `.ScrollY`), computes text layouts, and runs `TLuniLayoutStore.ComputeLayout(W, H)`.
+   - **Step 3 (`Apply`)**: reconciles nodes by `StableId`, or when newly mounted with `.Matched(Key)` inherits the previous node's screen-space geometry (`TrackX/Y/W/H/Radius/Fill`) from `FNodes` for smooth cross-tree hero transitions, computes `MaxY` per `ScrollY` container, and animates scalars/colors via `TSpring`.
+   - **Step 4 (`Build` & `Cx`)**: samples animated tracks plus `TLiveFloat` offsets/opacity, propagates hierarchical clipping rectangles, and provides `TLuniCx` (`RT.Cx`) + `RT.FindLayout(Key, R)` alongside `RT.Presented(Key, R)`.
+   - **Modal & Input Isolation**: `TopModalNodeIdx` restricts both `HitTestInteractive` and `CycleFocus` (`Tab`) to the topmost `.Modal(True)` subtree; `Escape` cancels active `OnDrag` or dispatches the topmost `.OnEscape(...)` handler.
+   - **Pointer dispatch (`luni_input_dispatch.pas`)**: `TLuniPointerDispatch` (`pdBatched` default, `RUNE_POINTER_DISPATCH` env override), unified `FActionQueue` (`iakWindowKey`, `iakHoverChange`, `iakAnyPress`, `iakDeliverPress`) drained in FIFO order; `.PressOnDown()` enqueues `on_press` on down; release-click on `PointerUp` (Immediate) or `Frame` (Batched); `SetWindowOnKey` + deferred hover; `HasInputWaiting` / `StepImmediateInput`.
 
-## Decisões tomadas
+## Design Decisions
 
-| Decisão | Racional |
+| Decision | Rationale |
 |---|---|
-| Separação `Measure -> Measured -> Apply` | Espelha o invariante de `crates/rune/src/runtime/commit/` garantindo que a view nunca mute a cena no meio do cálculo de layout. |
-| Sem herança LCL (`TWinControl`) | `TEl` é um nó de dados leve; apenas `TLuniRuntime` retém estado entre frames. |
+| Strict `Measure -> Apply -> Step -> Build` separation | Mirrors `crates/rune/src/runtime/commit/` so views cannot mutate retained state mid-layout. |
+| Direct `TLiveFloat` pointer bindings | Enables smooth opacity/translation updates per frame without rebuilding the `TEl` tree. |
+| Zero LCL `TWinControl` inheritance | `TEl` is a lightweight transient data builder; state persists exclusively in `TLuniRuntime`. |

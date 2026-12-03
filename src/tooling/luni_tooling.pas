@@ -2,15 +2,16 @@ unit luni_tooling;
 
 {$mode objfpc}{$H+}
 
-{ Headless agent tooling + native X11/GLX window launch for Luni.
-  Supports --tree, --snap <file.png|file.ppm>, --scene <name>, --tap <key>,
-  --frames N, --scale S, --light, and --window-frames N (smoke test). Zero LCL. }
+{ Headless agent tooling + native X11/Wayland window launch for Luni.
+  Supports --tree, --a11y, --snap <file.png|file.ppm>, --scene <name>,
+  --tap <key>, --frames N, --scale S, --light, --dark, and
+  --window-frames N (smoke test). Zero LCL. }
 
 interface
 
 uses
   SysUtils, Classes,
-  luni_el, luni_runtime, luni_window_x11;
+  luni_el, luni_runtime, luni_a11y, luni_platform_host;
 
 type
   TLuniSceneSetupProc = procedure(State: Pointer);
@@ -61,13 +62,14 @@ procedure LuniRun(const Spec: TLuniAppSpec);
 var
   I, J, Frames, K, WinFrames, RenderedFrames: Integer;
   Arg, SnapPath, SceneName, TapKey, WinErr: string;
-  WantTree, WantSnap: Boolean;
+  WantTree, WantSnap, WantA11y: Boolean;
   Env: TLuniEnv;
   RT: TLuniRuntime;
   TX, TY: Single;
 begin
   WantTree := False;
   WantSnap := False;
+  WantA11y := False;
   SnapPath := '';
   SceneName := '';
   TapKey := '';
@@ -81,6 +83,8 @@ begin
     Arg := ParamStr(I);
     if Arg = '--tree' then
       WantTree := True
+    else if Arg = '--a11y' then
+      WantA11y := True
     else if (Arg = '--snap') and (I < ParamCount) then
     begin
       Inc(I);
@@ -153,6 +157,9 @@ begin
     if WantTree then
       Write(RT.DumpTree);
 
+    if WantA11y then
+      WriteLn(ExportA11yTreeJson(RT));
+
     if WantSnap then
     begin
       if RT.RenderToSnap(SnapPath) then
@@ -161,13 +168,13 @@ begin
         WriteLn(StdErr, 'error: failed to write snapshot: ', SnapPath);
     end;
 
-    if (not WantTree) and (not WantSnap) then
+    if (not WantTree) and (not WantSnap) and (not WantA11y) then
     begin
-      if RunX11Window(Spec.Title, RT, WinFrames, RenderedFrames, WinErr) then
-        WriteLn('X11/GLX window closed cleanly (', RenderedFrames, ' frames rendered)')
+      if RunPlatformWindow(pbAuto, Spec.Title, RT, WinFrames, RenderedFrames, WinErr) then
+        WriteLn(PlatformBackendName(DetectPlatformBackend), ' window closed cleanly (', RenderedFrames, ' frames rendered)')
       else
       begin
-        WriteLn(StdErr, 'Window host unavailable (', WinErr, '); headless flags: --tree, --snap <out.png|out.ppm>, --scene <name>, --tap <key>');
+        WriteLn(StdErr, 'Window host unavailable (', WinErr, '); headless flags: --tree, --a11y, --snap <out.png|out.ppm>, --scene <name>, --tap <key>');
         if WinFrames > 0 then Halt(1);
       end;
     end;

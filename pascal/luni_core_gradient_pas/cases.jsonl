@@ -1,0 +1,8 @@
+{"fn":"sample_to_top","args":[60.0,60.0],"ok":[1.0,0.0,0.0,1.0]}
+{"fn":"sample_to_top","args":[60.0,40.0],"ok":[0.0,1.0,0.0,1.0]}
+{"fn":"sample_to_top","args":[60.0,20.0],"ok":[0.0,0.0,1.0,1.0]}
+{"fn":"sample_horiz","args":[10.0,40.0],"ok":[1.0,0.0,0.0,1.0]}
+{"fn":"sample_horiz","args":[110.0,40.0],"ok":[0.0,0.0,1.0,1.0]}
+{"fn":"sample_mirror","args":[0.0,10.0],"ok":[0.0,0.0,1.0,1.0]}
+{"fn":"sample_premul","args":[0.5],"ok":[0.5,0.0,0.0,0.5]}
+{"fn":"stop_count_empty","args":[],"ok":2}
