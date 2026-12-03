@@ -1,0 +1,22 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune-core/src/shape/triangulate.rs",
+  "kind" : "fpc-package",
+  "package_name" : "luni_core_shape_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "exports" : [
+    {
+      "name" : "TODO",
+      "file" : "crates/rune-core/src/shape/triangulate.rs",
+      "note" : "fill after inspecting the unit"
+    }
+  ],
+  "built_at" : "2026-12-03T13:07:10",
+  "gate_passed" : true,
+  "gate_at" : "2026-12-03T13:07:10",
+  "known_diffs" : 0
+}

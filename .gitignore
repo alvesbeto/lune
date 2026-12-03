@@ -1,0 +1,15 @@
+*.o
+*.ppu
+*.a
+*.rsj
+*.compiled
+*.bak
+bin/
+lib/
+pascal/*/bin/
+pascal/*/*.o
+pascal/*/*.ppu
+pascal/*/lib/
+*.ppm
+*.png
+!demo/*.png

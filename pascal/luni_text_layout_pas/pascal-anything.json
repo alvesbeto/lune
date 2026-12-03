@@ -1,0 +1,24 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune-text/src/measure.rs",
+  "kind" : "fpc-package",
+  "package_name" : "luni_text_layout_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "exports" : [
+    {
+      "name" : "TODO",
+      "file" : "crates/rune-text/src/measure.rs",
+      "note" : "fill after inspecting the unit"
+    }
+  ],
+  "recorded_at" : "2026-12-03T11:58:00",
+  "case_count" : 3,
+  "built_at" : "2026-12-03T12:03:50",
+  "gate_passed" : true,
+  "gate_at" : "2026-12-03T12:03:50",
+  "known_diffs" : 0
+}

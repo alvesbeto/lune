@@ -1,0 +1,3 @@
+{"fn": "alloc_seq", "args": [2048, [[64, 32], [128, 32], [64, 64]]], "ok": {"coords": [[0, 0], [64, 0], [0, 32]], "used_rows": 96}}
+{"fn": "alloc_free_coalesce", "args": [2048], "ok": {"coords": [[0, 0], [0, 32], [0, 0]], "used_rows_after_free": 0}}
+{"fn": "tight_band_fit", "args": [2048], "ok": {"coords": [[0, 0], [0, 64], [32, 0]], "used_rows": 80}}

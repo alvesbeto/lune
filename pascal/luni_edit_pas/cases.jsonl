@@ -1,0 +1,4 @@
+{"fn": "insert_and_backspace", "args": ["hello", " world", 2], "ok": {"text": "hello wor", "caret": 9}}
+{"fn": "undo_redo", "args": ["abc", "def", "ghi"], "ok": {"after_undo": "abcdef", "after_undo2": "abc", "after_redo": "abcdef"}}
+{"fn": "selection_replace", "args": ["hello world", 6, 11, "luni"], "ok": {"text": "hello luni", "caret": 10}}
+{"fn": "utf8_caret", "args": ["olá", " mundo"], "ok": {"text": "ol mundo", "caret": 8}}

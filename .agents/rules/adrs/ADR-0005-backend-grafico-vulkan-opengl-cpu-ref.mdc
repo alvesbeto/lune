@@ -1,0 +1,29 @@
+---
+description: Contrato binário TLuniInstance (128 bytes) compartilhado entre renderizador CPU de referência (luni_ref) e futuros backends GPU (Vulkan/OpenGL/Metal).
+status: accepted
+date: 2026-12-03
+---
+
+# ADR-0005: Contrato de Instância Uber-Quad 128B e Backend Dual (CPU Ref + GPU)
+
+## Contexto
+
+Rune usa um pipeline uber-quad instanciado onde cada elemento pintado emite um registro plano `Instance` de 128 bytes (`#[repr(C)]`) contendo bounds, clip, raios de canto, cor/gradiente, borda, sombra gaussiana analítica e dados de glifo/imagem, consumido tanto por shaders WGSL/Metal quanto pelo renderizador escalar `rune-ref`.
+
+## Decisão
+
+1. Definir `TLuniInstance` em `luni_render_types.pas` como `packed record` com exatos **128 bytes** (`Assert(SizeOf(TLuniInstance) = 128)` verificado em runtime/teste).
+2. Implementar primeiro `luni_ref` (rasterizador escalar CPU com SDF de retângulo arredondado, bordas, sombras suaves e blending sRGB/linear idêntico ao shader) para destravar imediatamente o loop headless `--snap` e validação diferencial.
+3. Isolar a interface `ILuniBackend` / `TLuniGpuBackend` para conectar backends nativos Linux Vulkan (`vulkan.h` presente no sistema), OpenGL/GLX/EGL e Metal/D3D12 em fases subsequentes sem alterar `TLuniRuntime` nem `Paint`.
+
+## Consequências
+
+- Paridade pixel-a-pixel testável entre `luni_ref` e qualquer backend GPU futuro usando o mesmo stream `TLuniInstance`.
+
+## Validação
+
+- Teste automatizado verifica `SizeOf(TLuniInstance) = 128` e rasterização correta de cantos arredondados e alpha blending no `examples/hello`.
+
+## Arquivos e termos relacionados
+
+- `src/render/luni_render_types.pas`, `src/render/luni_ref.pas`, `.agents/rules/specs/05-luni-gpu-staging-and-renderer.md`

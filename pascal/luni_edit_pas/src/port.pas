@@ -1,0 +1,283 @@
+unit port;
+
+{$mode objfpc}{$H+}
+
+{ Port of crates/rune-edit (TextEdit + undo/redo history + UTF-8 caret motion) for Luni.
+  Zero Lazarus LCL dependencies. }
+
+interface
+
+uses
+  SysUtils, Math;
+
+const
+  EDIT_HISTORY_STEPS = 128;
+
+type
+  TEditSnapshot = record
+    Text: string;
+    Anchor: Integer; { 0-based byte offset in Text }
+    Focus: Integer;  { 0-based byte offset in Text }
+  end;
+
+  TLuniTextEdit = class
+  private
+    FText: string;
+    FAnchor: Integer;
+    FFocus: Integer;
+    FUndo: array of TEditSnapshot;
+    FRedo: array of TEditSnapshot;
+    procedure PushUndoSnapshot(const Snap: TEditSnapshot);
+    function PrevCharBoundary(BytePos: Integer): Integer;
+    function NextCharBoundary(BytePos: Integer): Integer;
+    function Snapshot: TEditSnapshot;
+    procedure Restore(const Snap: TEditSnapshot);
+  public
+    constructor Create(const InitialText: string = '');
+    procedure SetText(const S: string);
+    procedure Select(AnchorPos, FocusPos: Integer);
+    procedure InsertText(const S: string);
+    procedure Backspace;
+    procedure DeleteForward;
+    procedure MoveLeft(ExtendSel: Boolean = False);
+    procedure MoveRight(ExtendSel: Boolean = False);
+    procedure MoveHome(ExtendSel: Boolean = False);
+    procedure MoveEnd(ExtendSel: Boolean = False);
+    function Undo: Boolean;
+    function Redo: Boolean;
+    function HasSelection: Boolean;
+    procedure SelectionRange(out StartPos, EndPos: Integer);
+    property Text: string read FText;
+    property Anchor: Integer read FAnchor;
+    property Focus: Integer read FFocus;
+  end;
+
+implementation
+
+constructor TLuniTextEdit.Create(const InitialText: string);
+begin
+  inherited Create;
+  FText := InitialText;
+  FAnchor := Length(FText);
+  FFocus := Length(FText);
+  SetLength(FUndo, 0);
+  SetLength(FRedo, 0);
+end;
+
+function TLuniTextEdit.Snapshot: TEditSnapshot;
+begin
+  Result.Text := FText;
+  Result.Anchor := FAnchor;
+  Result.Focus := FFocus;
+end;
+
+procedure TLuniTextEdit.Restore(const Snap: TEditSnapshot);
+begin
+  FText := Snap.Text;
+  FAnchor := Min(Snap.Anchor, Length(FText));
+  FFocus := Min(Snap.Focus, Length(FText));
+end;
+
+procedure TLuniTextEdit.PushUndoSnapshot(const Snap: TEditSnapshot);
+var
+  I, N: Integer;
+begin
+  N := Length(FUndo);
+  if N >= EDIT_HISTORY_STEPS then
+  begin
+    for I := 0 to N - 2 do
+      FUndo[I] := FUndo[I + 1];
+    FUndo[N - 1] := Snap;
+  end
+  else
+  begin
+    SetLength(FUndo, N + 1);
+    FUndo[N] := Snap;
+  end;
+  SetLength(FRedo, 0);
+end;
+
+function TLuniTextEdit.PrevCharBoundary(BytePos: Integer): Integer;
+begin
+  if BytePos <= 0 then Exit(0);
+  Result := Min(BytePos, Length(FText)) - 1;
+  while (Result > 0) and ((Ord(FText[Result + 1]) and $C0) = $80) do
+    Dec(Result);
+end;
+
+function TLuniTextEdit.NextCharBoundary(BytePos: Integer): Integer;
+var
+  Len: Integer;
+begin
+  Len := Length(FText);
+  if BytePos >= Len then Exit(Len);
+  Result := BytePos + 1;
+  while (Result < Len) and ((Ord(FText[Result + 1]) and $C0) = $80) do
+    Inc(Result);
+end;
+
+procedure TLuniTextEdit.SetText(const S: string);
+begin
+  FText := S;
+  FAnchor := Length(FText);
+  FFocus := Length(FText);
+  SetLength(FUndo, 0);
+  SetLength(FRedo, 0);
+end;
+
+procedure TLuniTextEdit.Select(AnchorPos, FocusPos: Integer);
+var
+  Len: Integer;
+begin
+  Len := Length(FText);
+  FAnchor := Max(0, Min(Len, AnchorPos));
+  FFocus := Max(0, Min(Len, FocusPos));
+end;
+
+function TLuniTextEdit.HasSelection: Boolean;
+begin
+  Result := FAnchor <> FFocus;
+end;
+
+procedure TLuniTextEdit.SelectionRange(out StartPos, EndPos: Integer);
+begin
+  if FAnchor <= FFocus then
+  begin
+    StartPos := FAnchor;
+    EndPos := FFocus;
+  end
+  else
+  begin
+    StartPos := FFocus;
+    EndPos := FAnchor;
+  end;
+end;
+
+procedure TLuniTextEdit.InsertText(const S: string);
+var
+  S0, S1: Integer;
+  Prefix, Suffix: string;
+begin
+  if (S = '') and (not HasSelection) then Exit;
+  PushUndoSnapshot(Snapshot);
+  SelectionRange(S0, S1);
+  Prefix := Copy(FText, 1, S0);
+  Suffix := Copy(FText, S1 + 1, MaxInt);
+  FText := Prefix + S + Suffix;
+  FAnchor := S0 + Length(S);
+  FFocus := FAnchor;
+end;
+
+procedure TLuniTextEdit.Backspace;
+var
+  S0, S1, CutStart: Integer;
+begin
+  if HasSelection then
+  begin
+    InsertText('');
+    Exit;
+  end;
+  if FFocus <= 0 then Exit;
+  PushUndoSnapshot(Snapshot);
+  CutStart := PrevCharBoundary(FFocus);
+  S0 := CutStart;
+  S1 := FFocus;
+  FText := Copy(FText, 1, S0) + Copy(FText, S1 + 1, MaxInt);
+  FAnchor := S0;
+  FFocus := S0;
+end;
+
+procedure TLuniTextEdit.DeleteForward;
+var
+  S0, S1, CutEnd: Integer;
+begin
+  if HasSelection then
+  begin
+    InsertText('');
+    Exit;
+  end;
+  if FFocus >= Length(FText) then Exit;
+  PushUndoSnapshot(Snapshot);
+  CutEnd := NextCharBoundary(FFocus);
+  S0 := FFocus;
+  S1 := CutEnd;
+  FText := Copy(FText, 1, S0) + Copy(FText, S1 + 1, MaxInt);
+  FAnchor := S0;
+  FFocus := S0;
+end;
+
+procedure TLuniTextEdit.MoveLeft(ExtendSel: Boolean);
+var
+  S0, S1: Integer;
+begin
+  if (not ExtendSel) and HasSelection then
+  begin
+    SelectionRange(S0, S1);
+    FAnchor := S0;
+    FFocus := S0;
+    Exit;
+  end;
+  FFocus := PrevCharBoundary(FFocus);
+  if not ExtendSel then
+    FAnchor := FFocus;
+end;
+
+procedure TLuniTextEdit.MoveRight(ExtendSel: Boolean);
+var
+  S0, S1: Integer;
+begin
+  if (not ExtendSel) and HasSelection then
+  begin
+    SelectionRange(S0, S1);
+    FAnchor := S1;
+    FFocus := S1;
+    Exit;
+  end;
+  FFocus := NextCharBoundary(FFocus);
+  if not ExtendSel then
+    FAnchor := FFocus;
+end;
+
+procedure TLuniTextEdit.MoveHome(ExtendSel: Boolean);
+begin
+  FFocus := 0;
+  if not ExtendSel then
+    FAnchor := 0;
+end;
+
+procedure TLuniTextEdit.MoveEnd(ExtendSel: Boolean);
+begin
+  FFocus := Length(FText);
+  if not ExtendSel then
+    FAnchor := FFocus;
+end;
+
+function TLuniTextEdit.Undo: Boolean;
+var
+  N, RLen: Integer;
+begin
+  N := Length(FUndo);
+  if N = 0 then Exit(False);
+  RLen := Length(FRedo);
+  SetLength(FRedo, RLen + 1);
+  FRedo[RLen] := Snapshot;
+  Restore(FUndo[N - 1]);
+  SetLength(FUndo, N - 1);
+  Result := True;
+end;
+
+function TLuniTextEdit.Redo: Boolean;
+var
+  N, ULen: Integer;
+begin
+  N := Length(FRedo);
+  if N = 0 then Exit(False);
+  ULen := Length(FUndo);
+  SetLength(FUndo, ULen + 1);
+  FUndo[ULen] := Snapshot;
+  Restore(FRedo[N - 1]);
+  SetLength(FRedo, N - 1);
+  Result := True;
+end;
+
+end.

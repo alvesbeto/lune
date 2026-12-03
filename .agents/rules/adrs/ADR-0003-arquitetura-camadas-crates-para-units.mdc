@@ -1,0 +1,35 @@
+---
+description: Mapeamento das 26 crates Rust de anomalyco/rune para módulos e units coesas em Free Pascal.
+status: accepted
+date: 2026-12-03
+---
+
+# ADR-0003: Mapeamento em Camadas (Crates Rune → Units Luni)
+
+## Contexto
+
+Rune organiza suas responsabilidades em 26 crates em `crates/` (de `rune-motion` e `rune-core` até `rune`, `rune-kit` e `rune-cli`). Free Pascal trabalha com units (`.pas`) e namespaces por prefixo (`luni_*`).
+
+## Decisão
+
+Preservar exatamente o grafo acíclico de dependências do Rune, mapeando cada crate para um módulo/namespace Pascal sob `src/`:
+- `rune-motion` → `src/motion/luni_motion_*.pas`
+- `rune-core` → `src/core/luni_core_*.pas`
+- `rune-taffy` → `src/taffy/luni_taffy*.pas`
+- `rune-staging` / `rune-gpu` / `rune-ref` / `rune/render` → `src/render/luni_render*.pas`, `src/render/luni_ref.pas`
+- `rune/el` + `rune/runtime` → `src/runtime/luni_el.pas`, `src/runtime/luni_runtime.pas`
+- `rune/tooling` → `src/tooling/luni_tooling.pas`
+- `rune` (facade) → `src/luni.pas`
+- Demais crates (`rune-image`, `rune-text`, `rune-edit`, `rune-kit`, `rune-fx`, `rune-light`, `rune-mermaid`, `rune-cli`, `procwatch`, etc.) seguem o mesmo padrão `luni_<nome>` conforme especificado em `specs/00-master-roadmap-and-crate-mapping.md`.
+
+## Consequências
+
+- Ciclos de dependência proibidos por construção; units de núcleo (`motion`, `core`, `taffy`) compilam de forma isolada e ultrarrápida.
+
+## Validação
+
+- Compilação individual e em lote pelo `build.sh` usando apenas `-Fusrc/...`.
+
+## Arquivos e termos relacionados
+
+- `ARCHITECTURE.md`, `.agents/rules/specs/00-master-roadmap-and-crate-mapping.md`

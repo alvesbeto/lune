@@ -1,0 +1,100 @@
+{"fn": "eval", "args": ["ease", 0.0], "ok": 0.0}
+{"fn": "eval_with_slope", "args": ["ease", 0.0], "ok": [0.0, 0.4]}
+{"fn": "eval", "args": ["ease", 0.25], "ok": 0.40851}
+{"fn": "eval_with_slope", "args": ["ease", 0.25], "ok": [0.40851, 2.20788]}
+{"fn": "eval", "args": ["ease", 0.5], "ok": 0.8024}
+{"fn": "eval_with_slope", "args": ["ease", 0.5], "ok": [0.8024, 0.99414]}
+{"fn": "eval", "args": ["ease", 0.75], "ok": 0.96046}
+{"fn": "eval_with_slope", "args": ["ease", 0.75], "ok": [0.96046, 0.34677]}
+{"fn": "eval", "args": ["ease", 1.0], "ok": 1.0}
+{"fn": "eval_with_slope", "args": ["ease", 1.0], "ok": [1.0, 0.0]}
+{"fn": "eval", "args": ["ease_in", 0.0], "ok": 0.0}
+{"fn": "eval_with_slope", "args": ["ease_in", 0.0], "ok": [0.0, 0.0]}
+{"fn": "eval", "args": ["ease_in", 0.25], "ok": 0.09346}
+{"fn": "eval_with_slope", "args": ["ease_in", 0.25], "ok": [0.09346, 0.6746]}
+{"fn": "eval", "args": ["ease_in", 0.5], "ok": 0.31536}
+{"fn": "eval_with_slope", "args": ["ease_in", 0.5], "ok": [0.31536, 1.07398]}
+{"fn": "eval", "args": ["ease_in", 0.75], "ok": 0.62186}
+{"fn": "eval_with_slope", "args": ["ease_in", 0.75], "ok": [0.62186, 1.36829]}
+{"fn": "eval", "args": ["ease_in", 1.0], "ok": 1.0}
+{"fn": "eval_with_slope", "args": ["ease_in", 1.0], "ok": [1.0, 0.0]}
+{"fn": "eval", "args": ["ease_out", 0.0], "ok": 0.0}
+{"fn": "eval_with_slope", "args": ["ease_out", 0.0], "ok": [0.0, 0.0]}
+{"fn": "eval", "args": ["ease_out", 0.25], "ok": 0.37814}
+{"fn": "eval_with_slope", "args": ["ease_out", 0.25], "ok": [0.37814, 1.36829]}
+{"fn": "eval", "args": ["ease_out", 0.5], "ok": 0.68464}
+{"fn": "eval_with_slope", "args": ["ease_out", 0.5], "ok": [0.68464, 1.07398]}
+{"fn": "eval", "args": ["ease_out", 0.75], "ok": 0.90654}
+{"fn": "eval_with_slope", "args": ["ease_out", 0.75], "ok": [0.90654, 0.6746]}
+{"fn": "eval", "args": ["ease_out", 1.0], "ok": 1.0}
+{"fn": "eval_with_slope", "args": ["ease_out", 1.0], "ok": [1.0, 0.0]}
+{"fn": "eval", "args": ["ease_in_out", 0.0], "ok": 0.0}
+{"fn": "eval_with_slope", "args": ["ease_in_out", 0.0], "ok": [0.0, 0.0]}
+{"fn": "eval", "args": ["ease_in_out", 0.25], "ok": 0.12916}
+{"fn": "eval_with_slope", "args": ["ease_in_out", 0.25], "ok": [0.12916, 1.05926]}
+{"fn": "eval", "args": ["ease_in_out", 0.5], "ok": 0.5}
+{"fn": "eval_with_slope", "args": ["ease_in_out", 0.5], "ok": [0.5, 1.72414]}
+{"fn": "eval", "args": ["ease_in_out", 0.75], "ok": 0.87084}
+{"fn": "eval_with_slope", "args": ["ease_in_out", 0.75], "ok": [0.87084, 1.05926]}
+{"fn": "eval", "args": ["ease_in_out", 1.0], "ok": 1.0}
+{"fn": "eval_with_slope", "args": ["ease_in_out", 1.0], "ok": [1.0, 0.0]}
+{"fn": "eval", "args": ["enter", 0.0], "ok": 0.0}
+{"fn": "eval_with_slope", "args": ["enter", 0.0], "ok": [0.0, 4.0]}
+{"fn": "eval", "args": ["enter", 0.25], "ok": 0.76728}
+{"fn": "eval_with_slope", "args": ["enter", 0.25], "ok": [0.76728, 1.42493]}
+{"fn": "eval", "args": ["enter", 0.5], "ok": 0.94608}
+{"fn": "eval_with_slope", "args": ["enter", 0.5], "ok": [0.94608, 0.32314]}
+{"fn": "eval", "args": ["enter", 0.75], "ok": 0.99111}
+{"fn": "eval_with_slope", "args": ["enter", 0.75], "ok": [0.99111, 0.08368]}
+{"fn": "eval", "args": ["enter", 1.0], "ok": 1.0}
+{"fn": "eval_with_slope", "args": ["enter", 1.0], "ok": [1.0, 0.0]}
+{"fn": "eval", "args": ["exit", 0.0], "ok": 0.0}
+{"fn": "eval_with_slope", "args": ["exit", 0.0], "ok": [0.0, 0.0]}
+{"fn": "eval", "args": ["exit", 0.25], "ok": 0.09863}
+{"fn": "eval_with_slope", "args": ["exit", 0.25], "ok": [0.09863, 0.69974]}
+{"fn": "eval", "args": ["exit", 0.5], "ok": 0.32481}
+{"fn": "eval_with_slope", "args": ["exit", 0.5], "ok": [0.32481, 1.08109]}
+{"fn": "eval", "args": ["exit", 0.75], "ok": 0.63009}
+{"fn": "eval_with_slope", "args": ["exit", 0.75], "ok": [0.63009, 1.3507]}
+{"fn": "eval", "args": ["exit", 1.0], "ok": 1.0}
+{"fn": "eval_with_slope", "args": ["exit", 1.0], "ok": [1.0, 0.0]}
+{"fn": "eval", "args": ["overshoot", 0.0], "ok": 0.0}
+{"fn": "eval_with_slope", "args": ["overshoot", 0.0], "ok": [0.0, 4.26471]}
+{"fn": "eval", "args": ["overshoot", 0.25], "ok": 0.76982}
+{"fn": "eval_with_slope", "args": ["overshoot", 0.25], "ok": [0.76982, 1.97523]}
+{"fn": "eval", "args": ["overshoot", 0.5], "ok": 1.04679}
+{"fn": "eval_with_slope", "args": ["overshoot", 0.5], "ok": [1.04679, 0.389]}
+{"fn": "eval", "args": ["overshoot", 0.75], "ok": 1.04522}
+{"fn": "eval_with_slope", "args": ["overshoot", 0.75], "ok": [1.04522, -0.23945]}
+{"fn": "eval", "args": ["overshoot", 1.0], "ok": 1.0}
+{"fn": "eval_with_slope", "args": ["overshoot", 1.0], "ok": [1.0, 0.0]}
+{"fn": "eval", "args": ["draw_on", 0.0], "ok": 0.0}
+{"fn": "eval_with_slope", "args": ["draw_on", 0.0], "ok": [0.0, 0.0]}
+{"fn": "eval", "args": ["draw_on", 0.25], "ok": 0.18765}
+{"fn": "eval_with_slope", "args": ["draw_on", 0.25], "ok": [0.18765, 2.03843]}
+{"fn": "eval", "args": ["draw_on", 0.5], "ok": 0.76225}
+{"fn": "eval_with_slope", "args": ["draw_on", 0.5], "ok": [0.76225, 1.3961]}
+{"fn": "eval", "args": ["draw_on", 0.75], "ok": 0.95864}
+{"fn": "eval_with_slope", "args": ["draw_on", 0.75], "ok": [0.95864, 0.37794]}
+{"fn": "eval", "args": ["draw_on", 1.0], "ok": 1.0}
+{"fn": "eval_with_slope", "args": ["draw_on", 1.0], "ok": [1.0, 0.0]}
+{"fn": "steps", "args": [0.0, 4, "start"], "ok": 0.25}
+{"fn": "steps", "args": [0.24, 4, "start"], "ok": 0.25}
+{"fn": "steps", "args": [0.5, 4, "start"], "ok": 0.75}
+{"fn": "steps", "args": [0.99, 4, "start"], "ok": 1.0}
+{"fn": "steps", "args": [1.0, 4, "start"], "ok": 1.0}
+{"fn": "steps", "args": [0.0, 4, "end"], "ok": 0.0}
+{"fn": "steps", "args": [0.24, 4, "end"], "ok": 0.0}
+{"fn": "steps", "args": [0.5, 4, "end"], "ok": 0.5}
+{"fn": "steps", "args": [0.99, 4, "end"], "ok": 0.75}
+{"fn": "steps", "args": [1.0, 4, "end"], "ok": 1.0}
+{"fn": "steps", "args": [0.0, 4, "none"], "ok": 0.0}
+{"fn": "steps", "args": [0.24, 4, "none"], "ok": 0.0}
+{"fn": "steps", "args": [0.5, 4, "none"], "ok": 0.66667}
+{"fn": "steps", "args": [0.99, 4, "none"], "ok": 1.0}
+{"fn": "steps", "args": [1.0, 4, "none"], "ok": 1.0}
+{"fn": "steps", "args": [0.0, 4, "both"], "ok": 0.2}
+{"fn": "steps", "args": [0.24, 4, "both"], "ok": 0.2}
+{"fn": "steps", "args": [0.5, 4, "both"], "ok": 0.6}
+{"fn": "steps", "args": [0.99, 4, "both"], "ok": 0.8}
+{"fn": "steps", "args": [1.0, 4, "both"], "ok": 1.0}

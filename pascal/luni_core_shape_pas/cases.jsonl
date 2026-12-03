@@ -1,0 +1,8 @@
+{"fn":"triangulate","args":[[0,0,10,0,10,10,0,10]],"ok":{"tri_count":2,"area":100.0}}
+{"fn":"triangulate","args":[[0,0,20,0,20,20,10,10,0,20]],"ok":{"tri_count":3,"area":300.0}}
+{"fn":"triangulate","args":[[0,0,10,0,5,8]],"ok":{"tri_count":1,"area":40.0}}
+{"fn":"parse_svg","args":["M 10 20 L 30 20 H 50 V 60 Z"],"ok":{"valid":true,"subpaths":1,"has_pts":true}}
+{"fn":"parse_svg","args":["M 0 0 C 10 0 20 10 20 20 S 30 40 40 40 Z"],"ok":{"valid":true,"subpaths":1,"has_pts":true}}
+{"fn":"parse_svg","args":["M 10 80 A 45 45 0 0 0 125 125 L 125 80 Z"],"ok":{"valid":true,"subpaths":1,"has_pts":true}}
+{"fn":"parse_svg","args":["M 0 0 Q 15 30 30 0 T 60 0"],"ok":{"valid":true,"subpaths":1,"has_pts":true}}
+{"fn":"parse_svg","args":["L 10 10"],"ok":{"valid":false,"subpaths":0,"has_pts":false}}

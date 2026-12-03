@@ -1,0 +1,8 @@
+{"fn":"triangulate","args":[[0,0,10,0,10,10,0,10]]}
+{"fn":"triangulate","args":[[0,0,20,0,20,20,10,10,0,20]]}
+{"fn":"triangulate","args":[[0,0,10,0,5,8]]}
+{"fn":"parse_svg","args":["M 10 20 L 30 20 H 50 V 60 Z"]}
+{"fn":"parse_svg","args":["M 0 0 C 10 0 20 10 20 20 S 30 40 40 40 Z"]}
+{"fn":"parse_svg","args":["M 10 80 A 45 45 0 0 0 125 125 L 125 80 Z"]}
+{"fn":"parse_svg","args":["M 0 0 Q 15 30 30 0 T 60 0"]}
+{"fn":"parse_svg","args":["L 10 10"]}

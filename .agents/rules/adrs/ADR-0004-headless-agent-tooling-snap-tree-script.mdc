@@ -1,0 +1,29 @@
+---
+description: Ferramental headless nativo (--snap, --tree, --script, --trace) como requisito de primeira classe em toda aplicação Luni.
+status: accepted
+date: 2026-12-03
+---
+
+# ADR-0004: Tooling Headless de Primeira Classe
+
+## Contexto
+
+Um dos pilares de `anomalyco/rune` é que qualquer app pode rodar headlessly num relógio virtual determinístico para gerar imagens (`--snap`), inspecionar a árvore de elementos (`--tree`), reproduzir scripts de entrada (`--script`) e auditar trajetórias de animação (`--trace`).
+
+## Decisão
+
+1. Todo `TLuniRuntime` opera sobre um relógio injetável (`Frame(dt)` / `NowSec`), sem depender de loop de janela de SO.
+2. `luni_tooling` intercepta flags CLI padrão (`--tree`, `--snap <arquivo>`, `--scene <nome>`, `--size WxH`, `--scale S`, `--script <json>`).
+3. O renderizador de referência em CPU (`luni_ref`) gera buffers RGBA8/PPM (e futuramente PNG via `FPWritePNG`/`zstream` da FCL) diretamente a partir do stream de instâncias `TLuniInstance`, garantindo validação visual sem GPU/display server.
+
+## Consequências
+
+- Testes unitários e agentes de IA validam apps Luni (ex.: `examples/hello`) com 100% de determinismo em Linux/CI sem X11/Wayland ativo.
+
+## Validação
+
+- `./bin/hello --tree` e `./bin/hello --snap hello.ppm --scene on` executam e produzem árvore + imagem válidas.
+
+## Arquivos e termos relacionados
+
+- `src/tooling/luni_tooling.pas`, `src/render/luni_ref.pas`, `examples/hello/hello.lpr`

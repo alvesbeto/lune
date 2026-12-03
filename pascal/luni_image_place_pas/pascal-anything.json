@@ -1,0 +1,24 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune-image/src/place.rs",
+  "kind" : "fpc-package",
+  "package_name" : "luni_image_place_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "exports" : [
+    {
+      "name" : "TODO",
+      "file" : "crates/rune-image/src/place.rs",
+      "note" : "fill after inspecting the unit"
+    }
+  ],
+  "recorded_at" : "2026-12-03T11:58:00",
+  "case_count" : 7,
+  "built_at" : "2026-12-03T11:59:05",
+  "gate_passed" : true,
+  "gate_at" : "2026-12-03T11:59:05",
+  "known_diffs" : 0
+}

@@ -1,0 +1,24 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune-motion/src/spring.rs",
+  "kind" : "fpc-package",
+  "package_name" : "luni_motion_spring_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "exports" : [
+    {
+      "name" : "TODO",
+      "file" : "crates/rune-motion/src/spring.rs",
+      "note" : "fill after inspecting the unit"
+    }
+  ],
+  "recorded_at" : "2026-12-03T11:27:16",
+  "case_count" : 36,
+  "built_at" : "2026-12-03T11:27:16",
+  "gate_passed" : true,
+  "gate_at" : "2026-12-03T11:27:16",
+  "known_diffs" : 0
+}

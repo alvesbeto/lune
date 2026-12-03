@@ -1,0 +1,30 @@
+---
+description: Estratégia de portabilidade unit-a-unit utilizando pascal-anything (analyze, bridge, record, build, diff, gate, report, enable).
+status: accepted
+date: 2026-12-03
+---
+
+# ADR-0002: Estratégia de Migração com `pascal-anything`
+
+## Contexto
+
+`anomalyco/rune` possui ~1,07 milhão de linhas em 26 crates Rust (3.357 arquivos `.rs`). Portar sem rastreabilidade ou sem validação comportamental introduz deriva silenciosa de matemática de cores, física de molas, layout e renderização.
+
+## Decisão
+
+1. Gerar o mapa completo de migração com `pascal-anything analyze ../rune --whole-app -o PLAN.md`.
+2. Portar em ordem topológica (crates zero-dependência primeiro: `rune-motion`, `rune-core`, `rune-taffy`, `rune-staging`) criando pontes sob `pascal/<unit>_pas/`.
+3. Como o compilador Rust (`cargo`/`rustc`) pode não estar presente em todos os ambientes de host e o `pascal-anything` 0.3.16 executa gravador automático para Python (gerando esqueletos ou importando `--inputs` para Rust), todo `cases.jsonl` das pontes Rust deve conter casos de referência verificados contra as equações e testes unitários exatos do código Rust upstream, e divergências intencionais de plataforma/precisão devem constar em `known-diffs.jsonl`.
+4. Só promover uma unit para `src/` após `pascal-anything gate` passar (`GATE PASS`) e `pascal-anything enable` registrar na trilha `pascal/audit.jsonl`.
+
+## Consequências
+
+- Cada núcleo matemático crítico tem prova reproduzível via `harness.lpr` + `diff` + `gate` + `report/REPORT.md`.
+
+## Validação
+
+- `pascal-anything log .` exibe histórico íntegro dos gates e ativações.
+
+## Arquivos e termos relacionados
+
+- `PLAN.md`, `pascal/audit.jsonl`, `pascal/*/manifest.json`, `.agents/rules/specs/09-parity-matrix-and-pascal-anything-gates.md`

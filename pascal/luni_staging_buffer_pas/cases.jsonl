@@ -1,0 +1,9 @@
+{"fn": "padded_row_bytes", "args": [1, 4], "ok": 256}
+{"fn": "padded_row_bytes", "args": [64, 4], "ok": 256}
+{"fn": "padded_row_bytes", "args": [65, 4], "ok": 512}
+{"fn": "padded_row_bytes", "args": [640, 4], "ok": 2560}
+{"fn": "padded_row_bytes", "args": [321, 4], "ok": 1536}
+{"fn": "next_cap_pow2", "args": [16, 16], "ok": 16}
+{"fn": "next_cap_pow2", "args": [16, 17], "ok": 32}
+{"fn": "next_cap_pow2", "args": [64, 200], "ok": 256}
+{"fn": "unpad_rows", "args": [4, 2, 256], "ok": [1, 2, 3, 4, 5, 6, 7, 8]}

@@ -1,0 +1,31 @@
+---
+description: Luni não utiliza componentes visuais Lazarus LCL — implementa seu próprio framework gráfico retido, layout, texto, física de molas e renderizador GPU/CPU.
+status: accepted
+date: 2026-12-03
+---
+
+# ADR-0001: Zero Lazarus LCL — Framework Gráfico Próprio
+
+## Contexto
+
+O usuário determinou explicitamente que o **Luni** é uma nova interface gráfica baseada e portada de `anomalyco/rune` para Pascal, e que **não se faz necessário usar componentes de interface Lazarus LCL**. O projeto `pascal-anything` possui uma regra padrão para ports de GUI desktop que recomenda LCL, mas no caso de Rune/Luni, o próprio código sendo portado **é** o motor gráfico, de layout, de texto e de eventos.
+
+## Decisão
+
+1. Proibir dependências de `LCL`, `Forms`, `Controls`, `StdCtrls`, `ExtCtrls`, `ComCtrls`, `Menus`, `Dialogs` e `.lfm` no framework Luni.
+2. Registrar regra explícita em `pascal/RULES.md` via `pascal-anything rules --add` sobrepondo o default de LCL para este repositório.
+3. Compilar toda a stack com Free Pascal puro (`fpc`, `{$mode objfpc}{$H+}`), RTL/FCL e bindings diretos de sistema/GPU apenas na camada `platform/` e `gpu/`.
+
+## Consequências
+
+- Binários Luni têm zero acoplamento a GTK/Qt via LCL e rodam nativamente tanto em janela quanto headlessly em servidores CI sem display server.
+- Controles visuais (`button`, `switch`, `text_input`, `scroll_area`, `split_diff`) são compostos sobre `TEl` (como em `rune` + `rune-kit`), não wrappers de widgets nativos do SO.
+
+## Validação
+
+- `pascal/RULES.md` contém a proibição explícita de LCL.
+- `./build.sh` compila via `fpc` sem `-Fu` apontando para diretórios LCL.
+
+## Arquivos e termos relacionados
+
+- `pascal/RULES.md`, `.agents/rules/pascal/arquitetura.md`, `src/luni.pas`, `build.sh`
