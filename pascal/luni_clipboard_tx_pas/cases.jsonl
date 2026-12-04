@@ -1,0 +1,7 @@
+{"fn":"apply_tx_clipboard","args":["old",false,"new"],"ok":"old"}
+{"fn":"apply_tx_clipboard","args":["old",true,"copied-now"],"ok":"copied-now"}
+{"fn":"merge_tx_urgent","args":[false,true],"ok":1}
+{"fn":"merge_tx_urgent","args":[true,false],"ok":1}
+{"fn":"merge_tx_urgent","args":[false,false],"ok":0}
+{"fn":"merge_window_title","args":["A","B",false],"ok":"A"}
+{"fn":"merge_window_title","args":["A","Updated Title",true],"ok":"Updated Title"}

@@ -4,8 +4,8 @@ unit luni_tooling;
 
 { Headless agent tooling + native X11/Wayland window launch for Luni.
   Supports --tree, --a11y, --snap <file.png|file.ppm>, --scene <name>,
-  --tap <key>, --frames N, --scale S, --light, --dark, and
-  --window-frames N (smoke test). Zero LCL. }
+  --tap <key>, --frames N, --scale S, --light, --dark, --snap-cpu (ref only),
+  and --window-frames N (smoke test). Zero LCL. }
 
 interface
 
@@ -30,6 +30,9 @@ type
     InitState: TLuniStateInitProc;
     View: TLuniViewFn;
     Scenes: array of TLuniSceneEntry;
+    FontSansPath: string;
+    FontBoldPath: string;
+    FontMonoPath: string;
   end;
 
 function LuniAppSpec(const Title: string; W, H: Single; State: Pointer; View: TLuniViewFn): TLuniAppSpec;
@@ -58,11 +61,28 @@ begin
   Spec.Scenes[N].Setup := Setup;
 end;
 
+procedure ParseViewportSize(const SizeStr: string; var W, H: Single);
+var
+  XPos: Integer;
+  Ws, Hs: string;
+begin
+  XPos := Pos('x', LowerCase(SizeStr));
+  if XPos <= 0 then
+    XPos := Pos('X', SizeStr);
+  if XPos <= 0 then Exit;
+  Ws := Copy(SizeStr, 1, XPos - 1);
+  Hs := Copy(SizeStr, XPos + 1, MaxInt);
+  if Ws <> '' then W := StrToFloatDef(Ws, W);
+  if Hs <> '' then H := StrToFloatDef(Hs, H);
+end;
+
 procedure LuniRun(const Spec: TLuniAppSpec);
 var
   I, J, Frames, K, WinFrames, RenderedFrames: Integer;
+  LocalSpec: TLuniAppSpec;
   Arg, SnapPath, SceneName, TapKey, WinErr: string;
-  WantTree, WantSnap, WantA11y: Boolean;
+  WantTree, WantSnap, WantA11y, WantSnapCpu: Boolean;
+  SnapBackend, SnapErr: string;
   Env: TLuniEnv;
   RT: TLuniRuntime;
   TX, TY: Single;
@@ -70,12 +90,14 @@ begin
   WantTree := False;
   WantSnap := False;
   WantA11y := False;
+  WantSnapCpu := False;
   SnapPath := '';
   SceneName := '';
   TapKey := '';
   Frames := 90;
   WinFrames := 0;
   Env := DefaultEnv;
+  LocalSpec := Spec;
 
   I := 1;
   while I <= ParamCount do
@@ -119,25 +141,39 @@ begin
     else if Arg = '--light' then
       Env.SystemDark := False
     else if Arg = '--dark' then
-      Env.SystemDark := True;
+      Env.SystemDark := True
+    else if (Arg = '--size') and (I < ParamCount) then
+    begin
+      Inc(I);
+      ParseViewportSize(ParamStr(I), LocalSpec.Width, LocalSpec.Height);
+    end
+    else if Arg = '--snap-cpu' then
+      WantSnapCpu := True;
     Inc(I);
   end;
 
-  if Assigned(Spec.InitState) then
-    Spec.InitState(Spec.State);
+  if LocalSpec.FontSansPath <> '' then
+    Env.FontSansPath := LocalSpec.FontSansPath;
+  if LocalSpec.FontBoldPath <> '' then
+    Env.FontBoldPath := LocalSpec.FontBoldPath;
+  if LocalSpec.FontMonoPath <> '' then
+    Env.FontMonoPath := LocalSpec.FontMonoPath;
+
+  if Assigned(LocalSpec.InitState) then
+    LocalSpec.InitState(LocalSpec.State);
 
   if SceneName <> '' then
   begin
-    for J := 0 to High(Spec.Scenes) do
-      if Spec.Scenes[J].Name = SceneName then
+    for J := 0 to High(LocalSpec.Scenes) do
+      if LocalSpec.Scenes[J].Name = SceneName then
       begin
-        if Assigned(Spec.Scenes[J].Setup) then
-          Spec.Scenes[J].Setup(Spec.State);
+        if Assigned(LocalSpec.Scenes[J].Setup) then
+          LocalSpec.Scenes[J].Setup(LocalSpec.State);
         Break;
       end;
   end;
 
-  RT := TLuniRuntime.Create(Spec.State, Spec.View, Spec.Width, Spec.Height, Env);
+  RT := TLuniRuntime.Create(LocalSpec.State, LocalSpec.View, LocalSpec.Width, LocalSpec.Height, Env);
   try
     RT.Frame(0.0);
 
@@ -162,15 +198,16 @@ begin
 
     if WantSnap then
     begin
-      if RT.RenderToSnap(SnapPath) then
-        WriteLn('Snapshot written: ', SnapPath, ' (', Round(Spec.Width * Env.Scale), 'x', Round(Spec.Height * Env.Scale), ')')
+      if RT.RenderToSnapBackend(SnapPath, not WantSnapCpu, SnapBackend, SnapErr) then
+        WriteLn('Snapshot written: ', SnapPath, ' (', Round(LocalSpec.Width * Env.Scale), 'x',
+          Round(LocalSpec.Height * Env.Scale), ') renderer=', SnapBackend)
       else
-        WriteLn(StdErr, 'error: failed to write snapshot: ', SnapPath);
+        WriteLn(StdErr, 'error: failed to write snapshot: ', SnapPath, ' (', SnapErr, ')');
     end;
 
     if (not WantTree) and (not WantSnap) and (not WantA11y) then
     begin
-      if RunPlatformWindow(pbAuto, Spec.Title, RT, WinFrames, RenderedFrames, WinErr) then
+      if RunPlatformWindow(pbAuto, LocalSpec.Title, RT, WinFrames, RenderedFrames, WinErr) then
         WriteLn(PlatformBackendName(DetectPlatformBackend), ' window closed cleanly (', RenderedFrames, ' frames rendered)')
       else
       begin

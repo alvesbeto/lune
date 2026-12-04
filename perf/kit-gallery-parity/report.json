@@ -1,0 +1,90 @@
+[
+  {
+    "scene": "ui-switch--basic",
+    "size": "720x300",
+    "similarity": 95.26,
+    "off_pct": 14.66,
+    "frame_similarity": 99.52,
+    "content_w": 162,
+    "content_h": 28,
+    "w": 720,
+    "h": 300
+  },
+  {
+    "scene": "ui-checkbox--basic",
+    "size": "720x300",
+    "similarity": 96.01,
+    "off_pct": 7.96,
+    "frame_similarity": 99.4,
+    "content_w": 391,
+    "content_h": 32,
+    "w": 720,
+    "h": 300
+  },
+  {
+    "scene": "components-progress--basic",
+    "size": "720x360",
+    "similarity": 92.49,
+    "off_pct": 19.08,
+    "frame_similarity": 98.86,
+    "content_w": 684,
+    "content_h": 40,
+    "w": 720,
+    "h": 360
+  },
+  {
+    "scene": "ui-segmented-control--basic",
+    "size": "720x300",
+    "similarity": 95.18,
+    "off_pct": 11.97,
+    "frame_similarity": 99.39,
+    "content_w": 255,
+    "content_h": 42,
+    "w": 720,
+    "h": 300
+  },
+  {
+    "scene": "ui-badge--basic",
+    "size": "720x300",
+    "similarity": 96.49,
+    "off_pct": 2.08,
+    "frame_similarity": 99.33,
+    "content_w": 684,
+    "content_h": 28,
+    "w": 720,
+    "h": 300
+  },
+  {
+    "scene": "ui-button--playground",
+    "size": "720x300",
+    "similarity": 93.79,
+    "off_pct": 12.26,
+    "frame_similarity": 99.53,
+    "content_w": 79,
+    "content_h": 38,
+    "w": 720,
+    "h": 300
+  },
+  {
+    "scene": "ui-accordion--basic",
+    "size": "720x400",
+    "similarity": 97.83,
+    "off_pct": 4.3,
+    "frame_similarity": 99.4,
+    "content_w": 432,
+    "content_h": 76,
+    "w": 720,
+    "h": 400
+  },
+  {
+    "scene": "ui-text-input--playground",
+    "size": "720x360",
+    "similarity": 95.92,
+    "off_pct": 6.53,
+    "frame_similarity": 99.41,
+    "content_w": 294,
+    "content_h": 47,
+    "w": 720,
+    "h": 360
+  }
+]

@@ -1,0 +1,22 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune/src/runtime/input/titlebar.rs",
+  "kind" : "fpc-package",
+  "package_name" : "titlebar_press_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "exports" : [
+    {
+      "name" : "TitlebarPress",
+      "file" : "crates/rune/src/runtime/input/titlebar.rs",
+      "note" : "pair / Region / Move / Release subset"
+    }
+  ],
+  "built_at" : "2026-12-03T23:06:32",
+  "gate_passed" : true,
+  "gate_at" : "2026-12-03T23:07:00",
+  "known_diffs" : 0
+}

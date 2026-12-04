@@ -1,0 +1,21 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune/src/el/virtual_list/places.rs",
+  "kind" : "fpc-package",
+  "package_name" : "places_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "exports" : [
+    {
+      "name" : "TODO",
+      "file" : "crates/rune/src/el/virtual_list/places.rs",
+      "note" : "fill after inspecting the unit"
+    }
+  ],
+  "gate_passed" : true,
+  "gate_at" : "2026-12-03T23:42:53",
+  "known_diffs" : 0
+}

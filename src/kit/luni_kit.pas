@@ -11,10 +11,16 @@ interface
 uses
   SysUtils, Classes, Math,
   luni_core_color, luni_core_tok, luni_core_live, luni_motion_spring,
-  luni_highlights, luni_mermaid, luni_knobs, luni_el, luni_edit, luni_clipboard;
+  luni_highlights, luni_mermaid, luni_knobs, luni_tx, luni_el, luni_edit, luni_clipboard;
 
 type
-  TKitVariant = (kvPrimary, kvSecondary, kvGhost);
+  TKitVariant = (kvPrimary, kvNeutral, kvSecondary, kvGhost);
+  TKitAccordionItem = record
+    Title: string;
+    Expanded: Boolean;
+    Body: TEl;
+    OnToggle: TLuniPressProc;
+  end;
 
 function KitCard(Dark: Boolean; const KeyStr: string = ''): TEl;
 function KitBadge(const Caption: string; AccentIdx: Integer; Dark: Boolean): TEl;
@@ -30,15 +36,18 @@ function KitTabItem(const KeyStr, Caption: string; Active, Dark: Boolean;
   OnSelect: TLuniPressProc): TEl;
 function KitScrollArea(const KeyStr: string; W, H: Single; Dark: Boolean): TEl;
 function KitProgress(Value, Width: Single; Dark: Boolean): TEl;
+function KitProgressLabeled(Value: Single; Dark: Boolean; const LabelStr: string;
+  ShowValue: Boolean = True): TEl;
 function KitDivider(Dark: Boolean; Width: Single = 0.0): TEl;
 function KitRadioItem(const KeyStr, LabelStr: string; Selected, Dark: Boolean;
   OnSelect: TLuniPressProc): TEl;
-function KitTextInput(const KeyStr, Placeholder: string; Edit: TLuniTextEdit;
+function KitTextInput(const KeyStr, Placeholder: string; Edit: PLuniTextEdit;
   Focused, Dark: Boolean; OnKey: TLuniKeyProc): TEl;
 function KitSegmented(const KeyStr: string; const Labels: array of string;
   SelectedIdx: Integer; Dark: Boolean; OnSelectHandlers: array of TLuniPressProc): TEl;
 function KitAccordion(const KeyStr, Title: string; Expanded, Dark: Boolean;
   OnToggle: TLuniPressProc; Body: TEl = nil): TEl;
+function KitAccordionStack(Dark: Boolean; const Items: array of TKitAccordionItem): TEl;
 function KitDialog(const KeyStr, Title, BodyText: string; Dark: Boolean;
   OnCancel, OnConfirm: TLuniPressProc; OnEscape: TLuniPressTxProc = nil;
   const ConfirmLabel: string = 'Confirm'; const CancelLabel: string = 'Cancel'): TEl;
@@ -64,6 +73,33 @@ procedure ApplyKeyToTextEdit(Edit: TLuniTextEdit; const Ev: TLuniKeyEvent);
 
 implementation
 
+uses
+  luni_text_layout;
+
+function KitLightOn(A: Single; const Backdrop: TColorLuni): TColorLuni;
+begin
+  Result := ColorMix(Backdrop, COLOR_WHITE, A);
+end;
+
+function KitSegLabelWidth(const Labels: array of string): Single;
+var
+  I: Integer;
+  Font: TLuniTextStyle;
+  R: TTextLayoutResult;
+  LH, W: Single;
+begin
+  Font := TypeBody;
+  Font.LineHeight := 13.0;
+  LH := TextStyleLinePx(Font);
+  W := 0.0;
+  for I := 0 to High(Labels) do
+  begin
+    R := MeasureTextLines(Labels[I], Font.Size * 0.56, LH, -1.0);
+    if R.Width > W then W := R.Width;
+  end;
+  Result := W;
+end;
+
 function KitCard(Dark: Boolean; const KeyStr: string): TEl;
 var
   T: TLuniTokTheme;
@@ -81,8 +117,28 @@ end;
 
 function KitBadge(const Caption: string; AccentIdx: Integer; Dark: Boolean): TEl;
 var
-  Acc, Bg, BorderC: TColorLuni;
+  Acc, Bg, BorderC, Ink: TColorLuni;
+  Font: TLuniTextStyle;
 begin
+  if AccentIdx < 0 then
+  begin
+    Bg := TokTheme(Dark).ControlTrack;
+    Ink := TokTheme(Dark).TextSecondary;
+    BorderC := TokTheme(Dark).CardBorder;
+    Font := TextStyleNew(11.0, 500.0);
+    Font.LineHeight := 11.0;
+    Result := LuniRow
+      .Role('status')
+      .Lbl(Caption)
+      .H(16.0)
+      .Px(4.0)
+      .Radius(2.0)
+      .Fill(Bg)
+      .Border(0.5, BorderC)
+      .Center
+      .Child(LuniText(Caption).Font(Font).Color(Ink));
+    Exit;
+  end;
   Acc := TokAccent(AccentIdx, Dark);
   Bg := ColorAlpha(Acc, 0.16);
   BorderC := ColorAlpha(Acc, 0.45);
@@ -127,6 +183,17 @@ begin
           .Border(1.0, BorderC)
           .Shadow(2.0, 6.0, T.ShadowSoft);
       end;
+    kvNeutral:
+      begin
+        Result.Padding(0)
+          .H(24.0)
+          .Px(12.0)
+          .Fill(T.BgButtonNeutral)
+          .HoverFill(T.Hover)
+          .PressFill(T.Press)
+          .Shadow(1.0, 2.0, T.ShadowSoft);
+        TextC := T.Text;
+      end;
     kvSecondary:
       begin
         HoverC := ColorMix(T.Card, T.Text, 0.08);
@@ -148,44 +215,77 @@ end;
 
 function KitSwitch(const KeyStr, LabelStr: string; Checked: Boolean; Dark: Boolean;
   OnToggle: TLuniPressProc): TEl;
+const
+  { Rune Switch::new + ControlSize::Mini (NSSwitch mini table). }
+  SW_TW = 36.0;
+  SW_TH = 16.0;
+  SW_KW = 21.0;
+  SW_KH = 14.0;
+  SW_INSET = 1.0;
 var
   T: TLuniTokTheme;
-  KnobX: Single;
-  TrackFill: TColorLuni;
-  Knob: TEl;
+  KnobX, KnobY: Single;
+  TrackBase, SheenBot, KnobC, KnobTop, KnobBorder: TColorLuni;
+  Knob, Control: TEl;
+  LabelFont: TLuniTextStyle;
+  KnobGrey200: TColorLuni;
 begin
   T := TokTheme(Dark);
+  ColorHex('#f2f2f2', KnobGrey200);
   if Checked then
   begin
-    KnobX := 18.0;
-    TrackFill := TokAccent(0, Dark);
+    KnobX := SW_TW - SW_INSET - SW_KW;
+    TrackBase := T.BgAccent;
+    SheenBot := KitLightOn(0.1, TrackBase);
+    KnobC := T.KnobOn;
   end
   else
   begin
-    KnobX := 2.0;
-    TrackFill := T.ControlOff;
+    KnobX := SW_INSET;
+    TrackBase := T.Layer04;
+    SheenBot := KitLightOn(0.2, TrackBase);
+    KnobC := KnobGrey200;
   end;
+  KnobY := (SW_TH - SW_KH) * 0.5;
+  KnobTop := KitLightOn(0.14, KnobC);
+  KnobBorder := KnobTop;
 
   Knob := LuniEl
-    .Key(KeyStr + '.knob')
-    .Size(18.0, 18.0)
-    .Radius(9.0)
-    .Fill(T.Knob)
-    .Shadow(1.0, 2.0, T.KnobShadow)
-    .Absolute(KnobX, 2.0);
+    .Key(KeyStr + '.thumb')
+    .Size(SW_KW, SW_KH)
+    .Radius(SW_KH * 0.5)
+    .Gradient(KnobTop, KnobC)
+    .Border(0.5, KnobBorder)
+    .Shadow(0.5, 0.5, ColorAlpha(COLOR_BLACK, IfThen(Dark, 0.4, 0.25)))
+    .Motion(SpringSnappy)
+    .Absolute(KnobX, KnobY);
 
-  Result := LuniEl
+  Control := LuniEl
+    .Key(KeyStr + '.control')
+    .Role('switch')
+    .Lbl(LabelStr)
+    .Checked(Checked)
+    .Size(SW_TW, SW_TH)
+    .Radius(SW_TH * 0.5)
+    .Gradient(TrackBase, SheenBot)
+    .InsetShadow(0, -0.5, 0.5, 0, ColorAlpha(COLOR_WHITE, IfThen(Dark, 0.1, 0.08)))
+    .Motion(SpringSnappy)
+    .Child(Knob);
+
+  LabelFont := TypeSmall;
+  LabelFont.LineHeight := 16.0;
+
+  Result := LuniRow
     .Key(KeyStr)
     .Role('switch')
     .Lbl(LabelStr)
     .Checked(Checked)
     .Focusable(True)
-    .Size(38.0, 22.0)
-    .Radius(11.0)
-    .Fill(TrackFill)
-    .Motion(SpringSnappy)
+    .Gap(8.0)
+    .ItemsCenter
     .OnPress(OnToggle)
-    .Child(Knob);
+    .Child(LuniText(LabelStr).Font(LabelFont).Color(T.TextFaint))
+    .Child(Control);
 end;
 
 function KitCheckbox(const KeyStr, LabelStr: string; Checked: Boolean; Dark: Boolean;
@@ -362,6 +462,48 @@ begin
     );
 end;
 
+function KitProgressLabeled(Value: Single; Dark: Boolean; const LabelStr: string;
+  ShowValue: Boolean): TEl;
+var
+  T: TLuniTokTheme;
+  V: Single;
+  Header, Track, Fill: TEl;
+begin
+  T := TokTheme(Dark);
+  V := Value;
+  if V < 0.0 then V := 0.0 else if V > 1.0 then V := 1.0;
+  Result := LuniCol.Key('progress').Role('progressbar').WFull.Gap(4.0);
+  if (LabelStr <> '') or ShowValue then
+  begin
+    Header := LuniRow.Key('header').Gap(8.0).ItemsCenter.WFull;
+    if LabelStr <> '' then
+      Header.Child(LuniText(LabelStr).Font(TypeBody).Color(T.Text));
+    Header.Child(LuniEl.Grow(1.0));
+    if ShowValue then
+      Header.Child(
+        LuniText(Format('%d%%', [Round(V * 100)])).Font(TypeBody).Color(T.TextSecondary));
+    Result.Child(Header);
+  end;
+  Track := LuniEl
+    .Key('track')
+    .WFull
+    .H(8.0)
+    .Radius(999.0)
+    .Fill(T.Bg)
+    .Border(1.0, T.CardBorder);
+  Fill := LuniEl
+    .Key('fill')
+    .H(8.0)
+    .Radius(999.0)
+    .Fill(TokAccent(0, Dark))
+    .Motion(SpringSnappy);
+  if V > 0.001 then
+    Track.Child(Fill.WFrac(V))
+  else
+    Track.Child(Fill.WFrac(0.001));
+  Result.Child(Track);
+end;
+
 function KitDivider(Dark: Boolean; Width: Single): TEl;
 var
   T: TLuniTokTheme;
@@ -421,7 +563,7 @@ begin
     .Child(LuniText(LabelStr).Font(TypeBody).Color(T.Text));
 end;
 
-function KitTextInput(const KeyStr, Placeholder: string; Edit: TLuniTextEdit;
+function KitTextInput(const KeyStr, Placeholder: string; Edit: PLuniTextEdit;
   Focused, Dark: Boolean; OnKey: TLuniKeyProc): TEl;
 var
   T: TLuniTokTheme;
@@ -434,9 +576,9 @@ begin
   else
     BorderC := T.CardBorder;
 
-  if (Edit <> nil) and (Edit.DisplayText <> '') then
+  if (Edit <> nil) and (Edit^.DisplayText <> '') then
   begin
-    DisplayStr := Edit.DisplayText;
+    DisplayStr := Edit^.DisplayText;
     TextC := T.Text;
   end
   else
@@ -458,60 +600,83 @@ begin
     .Border(1.5, BorderC)
     .Motion(SpringSmooth)
     .OnKey(OnKey)
+    .TextEditRef(Edit)
     .Child(LuniText(DisplayStr).Font(TypeBody).Color(TextC));
 end;
 
 function KitSegmented(const KeyStr: string; const Labels: array of string;
   SelectedIdx: Integer; Dark: Boolean; OnSelectHandlers: array of TLuniPressProc): TEl;
+const
+  SEG_H = 28.0;
+  SEG_PAD_X = 12.0;
 var
   T: TLuniTokTheme;
-  I: Integer;
-  ItemBtn: TEl;
+  I, N, Sel: Integer;
+  ItemBtn, Ind: TEl;
   Handler: TLuniPressProc;
-  Bg, TxtC: TColorLuni;
+  TxtC: TColorLuni;
+  LabelFont: TLuniTextStyle;
+  ColW, TotalW, IndX: Single;
 begin
   T := TokTheme(Dark);
+  N := High(Labels) + 1;
+  if N <= 0 then
+    Exit(LuniRow.Key(KeyStr));
+  Sel := SelectedIdx;
+  if Sel < 0 then Sel := 0;
+  if Sel >= N then Sel := N - 1;
+
+  ColW := 2.0 * SEG_PAD_X + KitSegLabelWidth(Labels);
+  TotalW := ColW * N;
+  IndX := ColW * Sel;
+
+  LabelFont := TypeBody;
+  LabelFont.LineHeight := 13.0;
+
   Result := LuniRow
     .Key(KeyStr)
     .Role('radiogroup')
-    .Padding(4.0)
-    .Gap(4.0)
+    .H(SEG_H)
+    .W(TotalW)
+    .EqualColumns(N)
     .Radius(RADIUS_MD)
     .Fill(T.ControlTrack)
-    .Border(1.0, T.CardBorder)
+    .Shadow(0.5, 0.5, T.CardBorder)
     .Center;
+
+  Ind := LuniEl
+    .Key(KeyStr + '.indicator')
+    .H(SEG_H)
+    .W(ColW)
+    .Radius(RADIUS_MD)
+    .Fill(T.Bg)
+    .Shadow(0.5, 0.5, T.Separator)
+    .Motion(SpringSnappy)
+    .Absolute(IndX, 0.0);
+  Result.Child(Ind);
 
   for I := 0 to High(Labels) do
   begin
     if I <= High(OnSelectHandlers) then Handler := OnSelectHandlers[I]
     else Handler := nil;
 
-    if I = SelectedIdx then
-    begin
-      Bg := T.Card;
-      TxtC := T.Text;
-    end
-    else
-    begin
-      Bg := COLOR_TRANSPARENT;
-      TxtC := T.TextSecondary;
-    end;
+    if I = Sel then TxtC := T.Text else TxtC := T.TextSecondary;
 
     ItemBtn := LuniRow
       .Key(KeyStr + '.' + IntToStr(I))
       .Role('radio')
       .Lbl(Labels[I])
-      .Checked(I = SelectedIdx)
+      .Checked(I = Sel)
       .Focusable(True)
-      .Padding(6.0)
-      .Px(12.0)
-      .Radius(RADIUS_SM)
-      .Fill(Bg)
-      .HoverFill(ColorMix(T.ControlTrack, T.Text, 0.08))
+      .H(SEG_H)
+      .Px(SEG_PAD_X)
+      .Radius(RADIUS_MD)
+      .Fill(COLOR_TRANSPARENT)
+      .HoverFill(T.Hover)
       .Center
       .Motion(SpringSnappy)
       .OnPress(Handler)
-      .Child(LuniText(Labels[I]).Font(TypeLabel).Color(TxtC));
+      .Child(LuniText(Labels[I]).Font(LabelFont).Color(TxtC));
     Result.Child(ItemBtn);
   end;
 end;
@@ -560,6 +725,56 @@ begin
       .Border(1.0, T.CardBorder)
       .Child(Body);
     Result.Child(BodyWrap);
+  end;
+end;
+
+function KitAccordionStack(Dark: Boolean; const Items: array of TKitAccordionItem): TEl;
+var
+  T: TLuniTokTheme;
+  I: Integer;
+  ItemCol, Trigger, Content: TEl;
+  Chevron: string;
+begin
+  T := TokTheme(Dark);
+  Result := LuniCol.Key('accordion').Role('group').WFull.Gap(0);
+  for I := 0 to High(Items) do
+  begin
+    if Items[I].Expanded then Chevron := 'v' else Chevron := '>';
+    Trigger := LuniRow
+      .Key('item' + IntToStr(I) + '.trigger')
+      .Role('button')
+      .Lbl(Items[I].Title)
+      .Focusable(True)
+      .WFull
+      .Px(12.0)
+      .Py(8.0)
+      .Gap(8.0)
+      .JustifyBetween
+      .ItemsCenter
+      .Fill(T.Bg)
+      .HoverFill(T.Hover)
+      .Border(1.0, T.CardBorder)
+      .Motion(SpringSnappy)
+      .OnPress(Items[I].OnToggle)
+      .Child(LuniText(Items[I].Title).Font(TypeBody).Color(T.Text))
+      .Child(LuniText(Chevron).Font(TypeLabel).Color(T.TextSecondary));
+
+    ItemCol := LuniCol.Key('item' + IntToStr(I)).WFull.Child(Trigger);
+    if Items[I].Expanded and (Items[I].Body <> nil) then
+    begin
+      Content := LuniCol
+        .Key('content')
+        .Role('region')
+        .Lbl(Items[I].Title)
+        .WFull
+        .Fill(T.ControlTrack)
+        .Border(1.0, T.CardBorder)
+        .Child(
+          LuniRow.Py(8.0).WFull.Child(Items[I].Body)
+        );
+      ItemCol.Child(Content);
+    end;
+    Result.Child(ItemCol);
   end;
 end;
 

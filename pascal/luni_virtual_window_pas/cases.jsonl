@@ -1,0 +1,15 @@
+{"fn":"mounted_range","args":[0,400,36,2000],"ok":"0,34"}
+{"fn":"mounted_range","args":[72000,400,36,2000],"ok":"1977,2000"}
+{"fn":"mounted_range_o","args":[0,400,36,2000,0.5],"ok":"0,17"}
+{"fn":"mounted_range","args":[10000,400,36,2000],"ok":"255,312"}
+{"fn":"before_h","args":[50,36],"ok":1800}
+{"fn":"after_h","args":[1989,2000,36],"ok":396}
+{"fn":"total_h","args":[2000,36],"ok":72000}
+{"fn":"clamp_result","args":[2,1.75],"ok":"2|1.75"}
+{"fn":"clamp_result","args":[0.5,0.25],"ok":"0.5|0.25"}
+{"fn":"clamp_result","args":[0,0],"ok":"0|0"}
+{"fn":"clamp_result","args":[0,1.5],"ok":"0|0"}
+{"fn":"clamp_result","args":[-2,-1],"ok":"0|0"}
+{"fn":"clamp_result","args":[0.5,-1],"ok":"0.5|0"}
+{"fn":"clamp_result","args":[99,99],"ok":"8|7.6"}
+{"fn":"clamp_nan","args":[],"ok":"invalid"}

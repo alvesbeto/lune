@@ -20,6 +20,10 @@ type
     Focus: Integer;  { 0-based byte offset in Text }
   end;
 
+  TLuniTextEdit = class;
+
+  PLuniTextEdit = ^TLuniTextEdit;
+
   TLuniTextEdit = class
   private
     FText: string;

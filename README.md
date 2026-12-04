@@ -22,7 +22,15 @@ Because **Luni is a new graphical UI framework itself**, it does **not** use Laz
 ./bin/test_luni
 ./bin/luni doctor
 ./bin/hello --tree
+./bin/kit_gallery --list-scenes
 ./bin/kit_gallery --a11y
-./bin/kit_gallery --snap gallery.png --scene active
+./bin/kit_gallery --scene ui-switch--basic --size 720x300 --snap switch.ppm --dark --frames 1 --scale 1
+# default --snap uses OpenGL (GLX pbuffer); cpu ref only with --snap-cpu
+./bin/kit_gallery --scene explorer --snap explorer.ppm --dark
+# Rune reference (GPU-less Linux: WGPU_BACKEND=gl + Lavapipe ICD)
+cargo build -p kit-gallery --release --manifest-path ../rune/Cargo.toml
+WGPU_BACKEND=gl ../rune/target/release/kit-gallery --scene ui-switch--basic --theme dark --size 720x300 --snap rune.png
+python3 scripts/luni-kit-gallery-compare.py   # RGB diffs -> perf/kit-gallery-parity/
+./scripts/luni-kit-gallery-gate.sh            # fail on regression vs baseline.json + Rune snaps
 pascal-anything log .
 ```

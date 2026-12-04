@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "metric": "rgb_compare_gpu_vs_gpu",
+  "luni_renderer": "opengl-glx-pbuffer",
+  "rune_renderer": "wgpu-gles-lavapipe",
+  "rune_flags": {
+    "theme": "dark",
+    "scale": "1",
+    "WGPU_BACKEND": "gl"
+  },
+  "luni_flags": {
+    "scale": "1",
+    "requires": "DISPLAY"
+  },
+  "thresholds": {
+    "min_similarity_pct": 97.0,
+    "max_off_pct": 8.0
+  },
+  "per_scene": {
+    "ui-switch--basic": {
+      "min_similarity_pct": 94.96,
+      "max_off_pct": 15.16
+    },
+    "ui-checkbox--basic": {
+      "min_similarity_pct": 95.71,
+      "max_off_pct": 8.46
+    },
+    "components-progress--basic": {
+      "min_similarity_pct": 92.19,
+      "max_off_pct": 19.58
+    },
+    "ui-segmented-control--basic": {
+      "min_similarity_pct": 94.88,
+      "max_off_pct": 12.47
+    },
+    "ui-badge--basic": {
+      "min_similarity_pct": 96.19,
+      "max_off_pct": 2.58
+    },
+    "ui-button--playground": {
+      "min_similarity_pct": 93.49,
+      "max_off_pct": 12.76
+    },
+    "ui-accordion--basic": {
+      "min_similarity_pct": 97.53,
+      "max_off_pct": 4.8
+    },
+    "ui-text-input--playground": {
+      "min_similarity_pct": 95.62,
+      "max_off_pct": 7.03
+    }
+  }
+}

@@ -51,6 +51,9 @@ uses
   luni_platform_host,
   luni_tx,
   luni_input_dispatch,
+  luni_touch_hold,
+  luni_touch_machine,
+  luni_autoscroll,
   luni_el,
   luni_runtime,
   luni_a11y,
@@ -79,7 +82,9 @@ type
   TLineCap = luni_core_shape.TLineCap;
   TLuniDragPhase = luni_tx.TLuniDragPhase;
   TLuniPointerButton = luni_tx.TLuniPointerButton;
+  TLuniTouchPhase = luni_tx.TLuniTouchPhase;
   TLuniPointerDispatch = luni_input_dispatch.TLuniPointerDispatch;
+  TLuniKeyboardDispatch = luni_input_dispatch.TLuniKeyboardDispatch;
   TLuniPressTxProc = luni_el.TLuniPressTxProc;
   TLuniKeyTxProc = luni_el.TLuniKeyTxProc;
   TLuniDragProc = luni_el.TLuniDragProc;
@@ -121,26 +126,27 @@ type
   TLuniEnv = luni_runtime.TLuniEnv;
   TLuniCx = luni_runtime.TLuniCx;
   TLuniRuntime = luni_runtime.TLuniRuntime;
+  TLuniTitlebarAction = luni_runtime.TLuniTitlebarAction;
   TLuniAppSpec = luni_tooling.TLuniAppSpec;
   TLuniInstance = luni_render_types.TLuniInstance;
 
 const
-  lkUnknown   = luni_el.lkUnknown;
-  lkEscape    = luni_el.lkEscape;
-  lkReturn    = luni_el.lkReturn;
-  lkTab       = luni_el.lkTab;
-  lkBackspace = luni_el.lkBackspace;
-  lkDelete    = luni_el.lkDelete;
-  lkLeft      = luni_el.lkLeft;
-  lkRight     = luni_el.lkRight;
-  lkUp        = luni_el.lkUp;
-  lkDown      = luni_el.lkDown;
-  lkHome      = luni_el.lkHome;
-  lkEnd       = luni_el.lkEnd;
-  lkPageUp    = luni_el.lkPageUp;
-  lkPageDown  = luni_el.lkPageDown;
-  lkSpace     = luni_el.lkSpace;
-  lkChar      = luni_el.lkChar;
+  lkUnknown   = luni_tx.lkUnknown;
+  lkEscape    = luni_tx.lkEscape;
+  lkReturn    = luni_tx.lkReturn;
+  lkTab       = luni_tx.lkTab;
+  lkBackspace = luni_tx.lkBackspace;
+  lkDelete    = luni_tx.lkDelete;
+  lkLeft      = luni_tx.lkLeft;
+  lkRight     = luni_tx.lkRight;
+  lkUp        = luni_tx.lkUp;
+  lkDown      = luni_tx.lkDown;
+  lkHome      = luni_tx.lkHome;
+  lkEnd       = luni_tx.lkEnd;
+  lkPageUp    = luni_tx.lkPageUp;
+  lkPageDown  = luni_tx.lkPageDown;
+  lkSpace     = luni_tx.lkSpace;
+  lkChar      = luni_tx.lkChar;
   lcDefault   = luni_el.lcDefault;
   lcPointer   = luni_el.lcPointer;
   lcText      = luni_el.lcText;
@@ -149,7 +155,19 @@ const
   lcResizeEW  = luni_el.lcResizeEW;
   lcResizeNS  = luni_el.lcResizeNS;
   lcNotAllowed = luni_el.lcNotAllowed;
+  lcPanNorth = luni_el.lcPanNorth;
+  lcPanSouth = luni_el.lcPanSouth;
+  lcPanEast = luni_el.lcPanEast;
+  lcPanWest = luni_el.lcPanWest;
+  lcPanNorthEast = luni_el.lcPanNorthEast;
+  lcPanNorthWest = luni_el.lcPanNorthWest;
+  lcPanSouthEast = luni_el.lcPanSouthEast;
+  lcPanSouthWest = luni_el.lcPanSouthWest;
+  lcPanMiddle = luni_el.lcPanMiddle;
+  lcPanMiddleHorizontal = luni_el.lcPanMiddleHorizontal;
+  lcPanMiddleVertical = luni_el.lcPanMiddleVertical;
   kvPrimary   = luni_kit.kvPrimary;
+  kvNeutral   = luni_kit.kvNeutral;
   kvSecondary = luni_kit.kvSecondary;
   kvGhost     = luni_kit.kvGhost;
 
@@ -169,6 +187,7 @@ function TokTheme(Dark: Boolean): TLuniTokTheme;
 function TokAccent(Idx: Integer; Dark: Boolean): TColorLuni;
 function TypeBody: TLuniTextStyle;
 function TypeLabel: TLuniTextStyle;
+function TypeSmall: TLuniTextStyle;
 function TypeTitle: TLuniTextStyle;
 
 function Oklch(L, C, H: Single): TColorLuni;
@@ -214,6 +233,7 @@ function TokTheme(Dark: Boolean): TLuniTokTheme; begin Result := luni_core_tok.T
 function TokAccent(Idx: Integer; Dark: Boolean): TColorLuni; begin Result := luni_core_tok.TokAccent(Idx, Dark); end;
 function TypeBody: TLuniTextStyle; begin Result := luni_core_tok.TypeBody; end;
 function TypeLabel: TLuniTextStyle; begin Result := luni_core_tok.TypeLabel; end;
+function TypeSmall: TLuniTextStyle; begin Result := luni_core_tok.TypeSmall; end;
 function TypeTitle: TLuniTextStyle; begin Result := luni_core_tok.TypeTitle; end;
 
 function Oklch(L, C, H: Single): TColorLuni; begin Result := luni_core_color.Oklch(L, C, H); end;

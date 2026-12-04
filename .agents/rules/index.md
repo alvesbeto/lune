@@ -14,14 +14,14 @@ Este repositório implementa o **Luni**, um framework nativo de interface gráfi
 | 1. Governança base | `AGENTS.md`, `index.md`, `projeto.md`, `workflow.md` | Sempre |
 | 2. Arquitetura Pascal | `pascal/arquitetura.md` + `../../pascal/RULES.md` | Sempre que alterar `src/` ou `pascal/` |
 | 3. ADRs | `adrs/README.md` e `adrs/ADR-*.mdc` | Antes de decisões estruturais ou mudanças de backend/pipeline |
-| 4. Specs SDD | `specs/00-*.md` … `specs/09-*.md` | Antes de portar ou estender qualquer subsistema |
+| 4. Specs SDD | `specs/00-*.md` … `specs/10-*.md` | Antes de portar ou estender qualquer subsistema |
 
 ## Roteamento por tarefa
 
 | Se a tarefa é... | Leia nesta ordem (a partir de `.agents/rules/`) |
 |---|---|
 | Entender arquitetura geral e crates → units | `projeto.md` → `pascal/arquitetura.md` → `specs/00-master-roadmap-and-crate-mapping.md` |
-| Portar nova unit de `rune` via `pascal-anything` | `workflow.md` → `pascal/arquitetura.md` → `specs/09-parity-matrix-and-pascal-anything-gates.md` → spec do subsistema |
+| Portar nova unit de `rune` via `pascal-anything` | `workflow.md` → `pascal/arquitetura.md` → `specs/10-pascal-anything-port-queue.md` → `specs/09-parity-matrix-and-pascal-anything-gates.md` → spec do subsistema |
 | Trabalhar em `luni_core` (cores, tokens, shapes, state machines) | `specs/01-luni-core-primitives-color-shape-machine.md` |
 | Trabalhar em `luni_motion` (springs, easing, curves, scene) | `specs/02-luni-motion-springs-scene-choreo.md` |
 | Trabalhar em `luni_taffy` (layout Flexbox/Grid/Block) | `specs/03-luni-taffy-retained-layout-engine.md` |

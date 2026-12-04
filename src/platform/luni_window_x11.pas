@@ -183,6 +183,17 @@ begin
   Cursors[lcResizeEW] := XCreateFontCursor(Dpy, XC_sb_h_double_arrow);
   Cursors[lcResizeNS] := XCreateFontCursor(Dpy, XC_sb_v_double_arrow);
   Cursors[lcNotAllowed] := XCreateFontCursor(Dpy, XC_pirate);
+  Cursors[lcPanNorth] := XCreateFontCursor(Dpy, XC_top_side);
+  Cursors[lcPanSouth] := XCreateFontCursor(Dpy, XC_bottom_side);
+  Cursors[lcPanEast] := XCreateFontCursor(Dpy, XC_right_side);
+  Cursors[lcPanWest] := XCreateFontCursor(Dpy, XC_left_side);
+  Cursors[lcPanNorthEast] := XCreateFontCursor(Dpy, XC_top_right_corner);
+  Cursors[lcPanNorthWest] := XCreateFontCursor(Dpy, XC_top_left_corner);
+  Cursors[lcPanSouthEast] := XCreateFontCursor(Dpy, XC_bottom_right_corner);
+  Cursors[lcPanSouthWest] := XCreateFontCursor(Dpy, XC_bottom_left_corner);
+  Cursors[lcPanMiddle] := XCreateFontCursor(Dpy, XC_fleur);
+  Cursors[lcPanMiddleHorizontal] := XCreateFontCursor(Dpy, XC_sb_h_double_arrow);
+  Cursors[lcPanMiddleVertical] := XCreateFontCursor(Dpy, XC_sb_v_double_arrow);
   LastCursor := lcDefault;
   XDefineCursor(Dpy, Win, Cursors[lcDefault]);
 

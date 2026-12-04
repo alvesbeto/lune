@@ -1,0 +1,15 @@
+{"fn":"titlebar_press_follows","args":[0,100,50,0.2,102,52,0.3],"ok":1}
+{"fn":"titlebar_press_follows","args":[0,100,50,0.5,102,52,0.3],"ok":0}
+{"fn":"titlebar_press_follows","args":[0,100,50,0.1,110,50,0.3],"ok":0}
+{"fn":"titlebar_past_drag_threshold","args":[0,0,8,0],"ok":1}
+{"fn":"titlebar_past_drag_threshold","args":[0,0,7,0],"ok":0}
+{"fn":"titlebar_defer_mouse_drag","args":[],"ok":1}
+{"fn":"titlebar_press_region","args":[0,0,0,0,0,250,20,0.3,1],"ok":1}
+{"fn":"titlebar_press_region","args":[0,0,0,0,0,250,20,0.3,0],"ok":18}
+{"fn":"titlebar_press_region","args":[2,0,250,20,0.15,251,20,0.3,0],"ok":256}
+{"fn":"titlebar_press_move","args":[1,100,10,107,10],"ok":0}
+{"fn":"titlebar_press_move","args":[1,100,10,110,10],"ok":1}
+{"fn":"titlebar_press_release","args":[1],"ok":2}
+{"fn":"titlebar_press_clear","args":[2],"ok":0}
+{"fn":"titlebar_sequence_double_tap","args":[],"ok":1}
+{"fn":"titlebar_sequence_deferred_drag","args":[],"ok":1}

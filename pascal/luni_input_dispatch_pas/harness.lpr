@@ -45,6 +45,20 @@ begin
             B := PointerDispatchResolve(Args.Booleans[0], Args.Strings[1]);
             OutObj.Add('ok', B);
           end
+          else if FnName = 'keyboard_dispatch_resolve' then
+          begin
+            B := KeyboardDispatchResolve(Args.Booleans[0], Args.Strings[1]);
+            OutObj.Add('ok', B);
+          end
+          else if FnName = 'dispatch_default_ord' then
+            OutObj.Add('ok', DispatchDefaultOrd)
+          else if FnName = 'dispatch_from_parse' then
+            OutObj.Add('ok', DispatchFromParse(Args.Booleans[0], Args.Integers[1]))
+          else if FnName = 'dispatch_is_immediate' then
+            OutObj.Add('ok', DispatchIsImmediateOrd(Args.Booleans[0]))
+          else if FnName = 'should_redraw_after_polled_keys' then
+            OutObj.Add('ok', ShouldRedrawAfterPolledKeys(Args.Booleans[0], Args.Booleans[1],
+              Args.Booleans[2]))
           else
             raise Exception.Create('unknown fn: ' + FnName);
           WriteLn(OutObj.AsJSON);

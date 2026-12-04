@@ -15,3 +15,17 @@
 {"fn":"pointer_dispatch_resolve","args":[true,"off"],"ok":false}
 {"fn":"pointer_dispatch_resolve","args":[false,"1"],"ok":true}
 {"fn":"pointer_dispatch_resolve","args":[false,"unknown"],"ok":false}
+{"fn":"keyboard_dispatch_resolve","args":[true,""],"ok":true}
+{"fn":"keyboard_dispatch_resolve","args":[true,"off"],"ok":false}
+{"fn":"keyboard_dispatch_resolve","args":[false,"yes"],"ok":true}
+{"fn":"keyboard_dispatch_resolve","args":[false,"bogus"],"ok":false}
+{"fn":"dispatch_default_ord","args":[],"ok":0}
+{"fn":"dispatch_is_immediate","args":[true],"ok":1}
+{"fn":"dispatch_is_immediate","args":[false],"ok":0}
+{"fn":"dispatch_from_parse","args":[false,1],"ok":1}
+{"fn":"dispatch_from_parse","args":[true,-1],"ok":1}
+{"fn":"dispatch_from_parse","args":[false,0],"ok":0}
+{"fn":"should_redraw_after_polled_keys","args":[false,true,true],"ok":false}
+{"fn":"should_redraw_after_polled_keys","args":[true,false,false],"ok":true}
+{"fn":"should_redraw_after_polled_keys","args":[true,true,true],"ok":false}
+{"fn":"should_redraw_after_polled_keys","args":[true,true,false],"ok":true}

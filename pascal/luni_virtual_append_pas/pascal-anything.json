@@ -1,0 +1,15 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune/src/el/virtual_list/append.rs",
+  "kind" : "fpc-package",
+  "package_name" : "virtual_append_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "gate_passed" : true,
+  "known_diffs" : 0,
+  "built_at" : "2026-12-04T00:18:58",
+  "gate_at" : "2026-12-04T00:18:58"
+}

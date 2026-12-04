@@ -1,0 +1,13 @@
+{"fn":"autoscroll_speed","args":[10.0],"ok":0.0}
+{"fn":"autoscroll_speed","args":[15.0],"ok":0.0}
+{"fn":"autoscroll_speed","args":[20.0],"ok":29.129026412963867}
+{"fn":"autoscroll_speed","args":[-20.0],"ok":-29.129026412963867}
+{"fn":"autoscroll_speed","args":[80.0],"ok":614.9757080078125}
+{"fn":"autoscroll_velocity_y","args":[0,1,100.0,100.0,100.0,20.0],"ok":-614.9757080078125}
+{"fn":"autoscroll_velocity_x","args":[1,0,100.0,100.0,120.0,100.0],"ok":29.129026412963867}
+{"fn":"autoscroll_velocity_y","args":[0,1,100.0,100.0,100.0,105.0],"ok":0.0}
+{"fn":"autoscroll_room_rearms","args":[],"ok":1}
+{"fn":"autoscroll_pan_cursor","args":[0,1,0.0,-50.0],"ok":1}
+{"fn":"autoscroll_pan_cursor","args":[0,1,0.0,50.0],"ok":2}
+{"fn":"autoscroll_pan_cursor","args":[1,0,0.0,0.0],"ok":10}
+{"fn":"autoscroll_pan_cursor","args":[0,1,0.0,0.0],"ok":11}

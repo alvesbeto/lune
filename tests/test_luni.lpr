@@ -14,7 +14,9 @@ uses
   luni_image_place, luni_image, luni_text_bidi, luni_text, luni_edit, luni_kit,
   luni_staging, luni_gpu_gl, luni_gpu_vk, luni_clipboard, luni_platform_dialogs,
   luni_window_wayland, luni_platform_host, luni_render_types,
-  luni_ref, luni_tx, luni_input_dispatch, luni_el, luni_runtime, luni_a11y, luni_highlights, luni_spell,
+  luni_ref, luni_tx, luni_input_dispatch, luni_touch_hold, luni_touch_machine, luni_edge_drag,
+  luni_autoscroll, luni_virtual_places, luni_virtual_anchor,
+  luni_el, luni_runtime, luni_a11y, luni_highlights, luni_spell,
   luni_i18n, luni_fx, luni_mermaid, luni_notify, luni_perf, luni_media, luni_knobs;
 
 type
@@ -269,7 +271,7 @@ begin
     .Child(
       KitCard(True, 'card')
         .Size(280.0, 140.0)
-        .Child(KitTextInput('inp', 'Name', S^.Edit, False, True, @KitInputKey))
+        .Child(KitTextInput('inp', 'Name', @S^.Edit, False, True, @KitInputKey))
         .Child(KitButton('btn', 'Go', kvPrimary, True, @KitBtnPress))
     );
 end;
@@ -308,21 +310,25 @@ begin
     Ev := Default(TLuniKeyEvent);
     Ev.Code := lkTab;
     Check(RT.KeyDown(Ev), 'Tab must cycle focus');
+    RT.Frame(0.0);
     Check(RT.IsFocused('inp'), 'first focusable inp must gain focus');
 
     Ev := Default(TLuniKeyEvent);
     Ev.Code := lkChar;
     Ev.Text := '!';
     Check(RT.KeyDown(Ev), 'KeyDown must edit focused input');
+    RT.Frame(0.0);
     Check(St.Edit.Text = 'Hi!', 'TLuniTextEdit must update to Hi!');
 
     { Tab again -> btn, then Return triggers OnPress }
     Ev := Default(TLuniKeyEvent);
     Ev.Code := lkTab;
     RT.KeyDown(Ev);
+    RT.Frame(0.0);
     Check(RT.IsFocused('btn'), 'second focusable btn must gain focus');
     Ev.Code := lkReturn;
     RT.KeyDown(Ev);
+    RT.Frame(0.0);
     Check(St.Clicks = 1, 'Return on focused button must increment Clicks');
 
     { Click inp -> focus }
@@ -477,6 +483,7 @@ begin
   RT := TLuniRuntime.Create(@St, @TxHarnessView, 240.0, 140.0, DefaultEnv);
   try
     RT.SetPointerDispatch(pdImmediate);
+    RT.SetKeyboardDispatch(kdImmediate);
     RT.Frame(0.0);
     RT.PointerMove(20.0, 20.0);
     RT.PointerDown(20.0, 20.0);
@@ -486,15 +493,19 @@ begin
     Check(Abs(St.LastDragData - 42.0) < 0.01, 'on_drag Down must seed Drag.Data');
 
     RT.PointerMove(60.0, 20.0);
-    Check(St.DragPhases = 2, 'on_drag Move must run on pointer move while captured');
+    Check(St.DragPhases = 1, 'drag Move stays paced until next frame');
+    RT.Frame(1.0 / 60.0);
+    Check(St.DragPhases = 2, 'on_drag Move must run on paced frame');
     Check(Abs(St.LastDragDx - 40.0) < 0.01, 'on_drag Move dx must be window delta');
 
+    RT.PointerMove(90.0, 20.0);
     RT.PointerUp(90.0, 20.0);
     Check(not RT.Pressing, 'pointer up must clear pressing');
-    Check(St.DragPhases = 3, 'on_drag Up must run on release');
+    Check(St.DragPhases = 4, 'release flushes Move then Up');
     Check(Abs(St.LastDragDx - 70.0) < 0.01, 'final drag dx must include release position');
 
     Check(RT.Find('plain', PX, PY), 'plain area findable');
+    RT.PointerMove(PX, PY);
     RT.PointerDown(PX, PY);
     Check(not St.Focused, 'clicking non-focusable plain must blur slider');
     RT.PointerUp(PX, PY);
@@ -838,6 +849,7 @@ begin
     RT.SetFocus('');
     Ev := Default(TLuniKeyEvent); Ev.Code := lkChar; Ev.Ctrl := True; Ev.Text := 'v';
     Check(RT.KeyDown(Ev), 'Ctrl+V without focused text edit must invoke OnPaste');
+    RT.Frame(0.0);
     Check(St.Pasted = 'Rune to Pascal', 'OnPaste must receive clipboard text');
 
     WriteLn('[PASS] Rich pointer/hover/drag-Escape events, clipboard Ctrl+C/V, OnPaste & KitRadioItem');
@@ -1730,6 +1742,2571 @@ begin
     .Child(LuniEl.Key('up-btn').Size(100.0, 50.0).OnPress(@OnUpPress));
 end;
 
+procedure TestKeyboardDispatchEnvParse;
+var
+  Mode: TLuniKeyboardDispatch;
+begin
+  Mode := ResolveKeyboardDispatch(kdImmediate, 'off');
+  Check(Mode = kdBatched, 'RUNE_KEYBOARD_DISPATCH off kills configured immediate');
+  Mode := ResolveKeyboardDispatch(kdBatched, 'yes');
+  Check(Mode = kdImmediate, 'RUNE_KEYBOARD_DISPATCH yes forces immediate');
+  Check(KeyboardDispatchIsImmediate(kdImmediate), 'kdImmediate must be immediate');
+  Check(not KeyboardDispatchIsImmediate(kdBatched), 'kdBatched must not be immediate');
+  WriteLn('[PASS] Keyboard dispatch env parse (RUNE_KEYBOARD_DISPATCH parity)');
+end;
+
+type
+  PKbdDispatchState = ^TKbdDispatchState;
+  TKbdDispatchState = record
+    DownHits: Integer;
+    UpHits: Integer;
+  end;
+
+function OnKbdDownTx(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean;
+begin
+  TxLiveOnly(Tx);
+  if Ev.Code = lkChar then
+  begin
+    Inc(PKbdDispatchState(State)^.DownHits);
+    Exit(True);
+  end;
+  Result := False;
+end;
+
+function OnKbdUpTx(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean;
+begin
+  TxLiveOnly(Tx);
+  if Ev.Code = lkChar then
+  begin
+    Inc(PKbdDispatchState(State)^.UpHits);
+    Exit(True);
+  end;
+  Result := False;
+end;
+
+function KbdDispatchView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('root').Size(200.0, 100.0).Focusable(True)
+    .OnKeyTx(@OnKbdDownTx)
+    .OnKeyUp(@OnKbdUpTx);
+end;
+
+procedure TestKeyboardDispatchBatchedAndImmediate;
+var
+  St: TKbdDispatchState;
+  RT: TLuniRuntime;
+  Ev: TLuniKeyEvent;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @KbdDispatchView, 200.0, 100.0, DefaultEnv);
+  try
+    RT.SetFocus('root');
+    RT.SetKeyboardDispatch(kdBatched);
+    RT.Frame(0.0);
+    Ev := Default(TLuniKeyEvent);
+    Ev.Code := lkChar;
+    Ev.Text := 'a';
+    Check(RT.KeyDown(Ev), 'KeyDown must queue under Batched keyboard');
+    Check(RT.HasInputWaiting, 'Batched keyboard must keep key queued before frame');
+    Check(St.DownHits = 0, 'Batched must not deliver key before paced frame');
+    RT.Frame(1.0 / 60.0);
+    Check(St.DownHits = 1, 'paced frame must drain queued key down');
+    Check(not RT.HasInputWaiting, 'queue empty after keyboard drain');
+
+    St.DownHits := 0;
+    St.UpHits := 0;
+    RT.Frame(0.0);
+    Check(RT.KeyDown(Ev), 'batched key down');
+    Check(RT.KeyUp(Ev), 'batched key up must queue');
+    Check(RT.HasInputWaiting, 'batched down+up stay queued until frame');
+    Check(St.DownHits = 0, 'batched must not deliver down before frame');
+    RT.Frame(1.0 / 60.0);
+    Check((St.DownHits = 1) and (St.UpHits = 1), 'paced frame drains batched down then up');
+    Check(not RT.HasInputWaiting, 'queue empty after batched key pair');
+
+    St.DownHits := 0;
+    St.UpHits := 0;
+    RT.SetKeyboardDispatch(kdImmediate);
+    RT.Frame(0.0);
+    Check(RT.KeyDown(Ev), 'immediate key down');
+    Check(St.DownHits = 1, 'immediate must drain key down on receipt');
+    Check(not RT.HasInputWaiting, 'immediate keyboard leaves no queued down');
+    Check(RT.KeyUp(Ev), 'immediate key up');
+    Check(St.UpHits = 1, 'immediate must deliver key up on receipt');
+    RT.Frame(0.0);
+    Check(St.DownHits = 1, 'next frame must not redeliver immediate key down');
+    Check(St.UpHits = 1, 'next frame must not redeliver immediate key up');
+    WriteLn('[PASS] Batched vs Immediate keyboard dispatch');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PKbdRepeatState = ^TKbdRepeatState;
+  TKbdRepeatState = record
+    Presses: Integer;
+    Releases: Integer;
+  end;
+
+procedure OnKbdRepeatKey(State: Pointer; const Ev: TLuniKeyEvent);
+begin
+  if (Ev.Code = lkChar) and (Ev.Text = 'x') then
+    Inc(PKbdRepeatState(State)^.Presses);
+end;
+
+function OnKbdRepeatUp(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean;
+begin
+  TxLiveOnly(Tx);
+  if (Ev.Code = lkChar) and (Ev.Text = 'x') then
+  begin
+    Inc(PKbdRepeatState(State)^.Releases);
+    Exit(True);
+  end;
+  Result := False;
+end;
+
+function KbdRepeatView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('root').Size(200.0, 100.0).Focusable(True)
+    .OnKey(@OnKbdRepeatKey)
+    .OnKeyUp(@OnKbdRepeatUp);
+end;
+
+type
+  PImeFifoState = ^TImeFifoState;
+  TImeFifoState = record
+    Edit: TLuniTextEdit;
+    EvCount: Integer;
+    Events: array[0..3] of string;
+  end;
+
+procedure OnImeFifoBtnPress(State: Pointer; var Tx: TLuniTx);
+var
+  S: PImeFifoState;
+begin
+  S := State;
+  if S^.EvCount < Length(S^.Events) then
+  begin
+    S^.Events[S^.EvCount] := 'click';
+    Inc(S^.EvCount);
+  end;
+  TxFocusKey(Tx, 'field');
+end;
+
+procedure ImeFifoNoKey(State: Pointer; const Ev: TLuniKeyEvent);
+begin
+end;
+
+function ImeFifoView(State: Pointer): TEl;
+var
+  S: PImeFifoState;
+begin
+  S := State;
+  Result := LuniCol.Size(300.0, 200.0)
+    .Child(LuniEl.Key('btn').Size(120.0, 40.0).OnPressTx(@OnImeFifoBtnPress))
+    .Child(KitTextInput('field', 'placeholder', @S^.Edit, False, False, @ImeFifoNoKey));
+end;
+
+procedure TestKeyboardDispatchFifoPointerIme;
+var
+  St: TImeFifoState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.Edit := TLuniTextEdit.Create('');
+  RT := TLuniRuntime.Create(@St, @ImeFifoView, 300.0, 200.0, DefaultEnv);
+  try
+    RT.SetKeyboardDispatch(kdImmediate);
+    RT.SetPointerDispatch(pdBatched);
+    RT.Frame(0.0);
+    RT.PointerMove(20.0, 20.0);
+    RT.PointerDown(20.0, 20.0);
+    RT.PointerUp(20.0, 20.0);
+    Check(RT.HasInputWaiting, 'pointer press must stay queued under batched pointer');
+    RT.ImePreedit('ni');
+    RT.ImeCommit('日');
+    Check(RT.HasInputWaiting, 'IME must stay queued until immediate drain');
+    Check(RT.StepImmediateInput, 'keyboard immediate step must drain pointer then IME');
+    Check(St.Edit.Text = '日', 'click focused field before IME commit landed');
+    Check((St.EvCount = 1) and (St.Events[0] = 'click'), 'click ran once before IME commit');
+    Check(not RT.HasInputWaiting, 'queue empty after FIFO drain');
+    RT.Frame(0.0);
+    Check(St.Edit.Text = '日', 'paced frame must not replay IME commit');
+    Check(St.EvCount = 1, 'paced frame must not replay click');
+    WriteLn('[PASS] Immediate keyboard FIFO: pointer click, IME preedit, IME commit');
+  finally
+    RT.Free;
+    St.Edit.Free;
+  end;
+end;
+
+type
+  PChainKeyState = ^TChainKeyState;
+  TChainKeyState = record
+    Seen: string;
+    SpinCount: Integer;
+  end;
+
+function OnChainWindowKey(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PChainKeyState;
+  Next: TLuniKeyEvent;
+begin
+  S := State;
+  S^.Seen := S^.Seen + Ev.Text;
+  if Ev.Text = 'a' then
+  begin
+    Next := Default(TLuniKeyEvent);
+    Next.Code := lkChar;
+    Next.Text := 'b';
+    TxSendKey(Tx, Next);
+  end;
+  Result := True;
+end;
+
+function OnSpinWindowKey(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PChainKeyState;
+  Next: TLuniKeyEvent;
+begin
+  S := State;
+  Inc(S^.SpinCount);
+  Next := Default(TLuniKeyEvent);
+  Next.Code := lkChar;
+  Next.Text := 'k';
+  TxSendKey(Tx, Next);
+  Result := True;
+end;
+
+function ChainKeyView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Size(100.0, 100.0);
+end;
+
+procedure TestKeyboardDispatchChainedSendKey;
+var
+  St: TChainKeyState;
+  RT: TLuniRuntime;
+  Ev: TLuniKeyEvent;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @ChainKeyView, 100.0, 100.0, DefaultEnv);
+  try
+    RT.SetWindowOnKey(@OnChainWindowKey);
+    RT.SetKeyboardDispatch(kdImmediate);
+    RT.Frame(0.0);
+    Ev := Default(TLuniKeyEvent);
+    Ev.Code := lkChar;
+    Ev.Text := 'a';
+    Check(RT.KeyDown(Ev), 'initial key must queue/consume');
+    Check(St.Seen = 'ab', 'finite chain drains in one step (a then b)');
+    Check(not RT.HasInputWaiting, 'chained drain leaves no queue');
+    WriteLn('[PASS] Immediate keyboard chained TxSendKey (keyboard_dispatch_tests)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestKeyboardDispatchChainedSendKeyCap;
+var
+  St: TChainKeyState;
+  RT: TLuniRuntime;
+  Ev: TLuniKeyEvent;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @ChainKeyView, 100.0, 100.0, DefaultEnv);
+  try
+    RT.SetWindowOnKey(@OnSpinWindowKey);
+    RT.SetKeyboardDispatch(kdImmediate);
+    RT.Frame(0.0);
+    Ev := Default(TLuniKeyEvent);
+    Ev.Code := lkChar;
+    Ev.Text := 'k';
+    Check(RT.KeyDown(Ev), 'spin key must queue/consume');
+    Check(St.SpinCount = 5, 'self-requeue capped at 1 + 4 follow-up rounds');
+    Check(RT.InputContinuationPending, 'capped drain must schedule continuation wake');
+    WriteLn('[PASS] Immediate keyboard chained send_key cap and continuation wake');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PShellUrgentState = ^TShellUrgentState;
+  TShellUrgentState = record
+    Edit: TLuniTextEdit;
+  end;
+
+procedure ShellUrgentNoKey(State: Pointer; const Ev: TLuniKeyEvent);
+begin
+end;
+
+function OnShellUrgentWindowKey(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean;
+begin
+  if (Ev.Code = lkChar) and (Ev.Text = 'c') then
+  begin
+    TxCopy(Tx, 'copied-now');
+    TxSetTitle(Tx, 'Updated Title');
+    TxRequestUrgentFrame(Tx);
+    TxFocusKey(Tx, 'editor');
+    Exit(True);
+  end;
+  Result := False;
+end;
+
+function ShellUrgentView(State: Pointer): TEl;
+var
+  S: PShellUrgentState;
+begin
+  S := State;
+  Result := KitTextInput('editor', 'hello', @S^.Edit, False, False, @ShellUrgentNoKey);
+end;
+
+procedure TestKeyboardDispatchShellUrgentImeFocus;
+var
+  St: TShellUrgentState;
+  RT: TLuniRuntime;
+  Ev: TLuniKeyEvent;
+  Title: string;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.Edit := TLuniTextEdit.Create('hello');
+  ClipboardSetUseMemory(True);
+  ClipboardClearMemory;
+  RT := TLuniRuntime.Create(@St, @ShellUrgentView, 300.0, 100.0, DefaultEnv);
+  try
+    RT.SetWindowOnKey(@OnShellUrgentWindowKey);
+    RT.SetKeyboardDispatch(kdImmediate);
+    RT.Frame(0.0);
+    Check(not RT.HasImeArea, 'no focused text field before Tx focus');
+    Ev := Default(TLuniKeyEvent);
+    Ev.Code := lkChar;
+    Ev.Text := 'c';
+    Check(RT.KeyDown(Ev), 'shell handler must consume key');
+    Check(ClipboardReadText = 'copied-now', 'TxCopy must land in memory clipboard');
+    Check(RT.TakeWindowTitleChange(Title) and (Title = 'Updated Title'),
+      'TxSetTitle must surface before draw');
+    Check(RT.TakeUrgentFrame, 'TxRequestUrgentFrame must arm one-shot urgent frame');
+    Check(not RT.TakeUrgentFrame, 'urgent frame is one-shot');
+    Check(RT.HasImeArea, 'Tx::focus during immediate step updates IME cursor area');
+    Check(RT.IsFocused('editor'), 'focus must move to editor');
+    WriteLn('[PASS] Immediate keyboard Tx copy/title/urgent/IME focus (keyboard_dispatch_tests)');
+  finally
+    RT.Free;
+    St.Edit.Free;
+  end;
+end;
+
+type
+  PPollGateCtx = ^TPollGateCtx;
+  TPollGateCtx = record
+    RT: TLuniRuntime;
+    Calls: Integer;
+  end;
+
+procedure OnPollGatePress(State: Pointer);
+begin
+  Inc(PInteger(State)^);
+end;
+
+function PollGateView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Size(100.0, 100.0).OnPress(@OnPollGatePress);
+end;
+
+function PollGateImmediateStep(Data: Pointer): Boolean;
+var
+  C: PPollGateCtx;
+begin
+  C := PPollGateCtx(Data);
+  Inc(C^.Calls);
+  Result := C^.RT.StepImmediateInput;
+end;
+
+function PollGateBatchedStep(Data: Pointer): Boolean;
+begin
+  Inc(PPollGateCtx(Data)^.Calls);
+  Result := False;
+end;
+
+procedure TestEdgeDragPureGeometry;
+var
+  E: TLuniSwipeEdge;
+begin
+  Check(MovesAwayEdge(12.0, 0.0, E) and (E = seLeft), 'moves away left');
+  Check(MovesAwayEdge(-12.0, 0.0, E) and (E = seRight), 'moves away right');
+  Check(MovesAwayEdge(0.0, 12.0, E) and (E = seTop), 'moves away top');
+  Check(not MovesAwayEdge(4.0, 4.0, E), '45deg diagonal has no edge');
+  Check(InEdgeZone(seLeft, 20.0, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 5.0, 50.0),
+    'left edge band contains point');
+  Check(not InEdgeZone(seLeft, 20.0, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 50.0, 50.0),
+    'center outside left band');
+  WriteLn('[PASS] Edge drag pure geometry (edge_drag.rs moves_away / in_zone)');
+end;
+
+type
+  PEdgeSwipeState = ^TEdgeSwipeState;
+  TEdgeSwipeState = record
+    PageOpen: Boolean;
+    DrawerDown, DrawerMove, DrawerUp: Boolean;
+    DrawerDx: Single;
+    DrawerCancel: Boolean;
+    BackDown, BackUp: Boolean;
+    ChartDown, ChartHadMove: Boolean;
+    ChartUpCancel: Boolean;
+    Taps: Integer;
+  end;
+
+procedure ClearEdgeGestureState(var S: TEdgeSwipeState);
+begin
+  S.DrawerDown := False;
+  S.DrawerMove := False;
+  S.DrawerUp := False;
+  S.DrawerCancel := False;
+  S.BackDown := False;
+  S.BackUp := False;
+  S.ChartDown := False;
+  S.ChartHadMove := False;
+  S.ChartUpCancel := False;
+end;
+
+procedure OnEdgeDrawerDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PEdgeSwipeState;
+begin
+  S := State;
+  case Drag.Phase of
+    dpDown: S^.DrawerDown := True;
+    dpMove: S^.DrawerMove := True;
+    dpUp:
+      begin
+        S^.DrawerUp := True;
+        S^.DrawerDx := Drag.Dx;
+        S^.DrawerCancel := Drag.Cancelled;
+      end;
+  end;
+end;
+
+procedure OnEdgeChartDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PEdgeSwipeState;
+begin
+  S := State;
+  case Drag.Phase of
+    dpDown: S^.ChartDown := True;
+    dpMove: S^.ChartHadMove := True;
+    dpUp: S^.ChartUpCancel := Drag.Cancelled;
+  end;
+end;
+
+procedure OnEdgeChartTap(State: Pointer);
+begin
+  Inc(PEdgeSwipeState(State)^.Taps);
+end;
+
+procedure OnEdgeBackDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PEdgeSwipeState;
+begin
+  S := State;
+  case Drag.Phase of
+    dpDown: S^.BackDown := True;
+    dpUp: S^.BackUp := True;
+  end;
+end;
+
+function EdgeSwipeDrawerView(State: Pointer): TEl;
+begin
+  Result := LuniCol.Key('root').Size(300.0, 300.0)
+    .OnEdgeDrag(seLeft, 20.0, @OnEdgeDrawerDrag)
+    .Child(LuniEl.Key('chart').Size(300.0, 200.0)
+      .OnPress(@OnEdgeChartTap)
+      .OnDrag(@OnEdgeChartDrag));
+end;
+
+function EdgeStripDrawerView(State: Pointer): TEl;
+var
+  Strip: TEl;
+  I: Integer;
+begin
+  Strip := LuniRow.Key('strip').W(300.0).H(100.0).ScrollX(True);
+  for I := 0 to 9 do
+    Strip.Child(LuniEl.Key('frame' + IntToStr(I)).Size(100.0, 100.0));
+  Result := LuniCol.Key('root').Size(300.0, 300.0)
+    .OnEdgeDrag(seLeft, 20.0, @OnEdgeDrawerDrag)
+    .Child(LuniEl.Key('chart').Size(300.0, 200.0).OnDrag(@OnEdgeChartDrag))
+    .Child(Strip);
+end;
+
+function EdgeSwipePageView(State: Pointer): TEl;
+var
+  S: PEdgeSwipeState;
+begin
+  S := State;
+  Result := EdgeSwipeDrawerView(State);
+  if S^.PageOpen then
+    Result.Child(LuniCol.Key('page').Size(300.0, 300.0).Absolute(0.0, 0.0)
+      .OnEdgeDrag(seLeft, 20.0, @OnEdgeBackDrag)
+      .Child(LuniEl.Key('page-body').Size(300.0, 300.0)));
+end;
+
+procedure TouchSwipe(ARt: TLuniRuntime; FromX, FromY, ToX, ToY: Single);
+var
+  I: Integer;
+  K: Single;
+begin
+  ARt.Touch(1, tpStarted, FromX, FromY, 0.0);
+  for I := 1 to 4 do
+  begin
+    K := I / 4.0;
+    ARt.Touch(1, tpMoved, FromX + (ToX - FromX) * K, FromY + (ToY - FromY) * K, I * 0.01);
+  end;
+  ARt.Touch(1, tpEnded, ToX, ToY, 0.05);
+  ARt.Frame(1.0 / 60.0);
+end;
+
+procedure TestTouchEdgeSwipeDrawerCancelsChart;
+var
+  St: TEdgeSwipeState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeSwipeDrawerView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    TouchSwipe(RT, 5.0, 100.0, 85.0, 100.0);
+    Check(St.DrawerDown, 'drawer edge heard Down');
+    Check(St.DrawerMove, 'drawer edge heard Move');
+    Check(St.DrawerUp, 'drawer edge heard Up');
+    Check(Abs(St.DrawerDx - 80.0) < 0.5, 'drawer edge dx ~ 80');
+    Check(not St.DrawerCancel, 'drawer edge up not cancelled');
+    Check(St.ChartDown, 'chart heard finger land');
+    Check(St.ChartUpCancel, 'chart drag cancelled on edge claim');
+    Check(not St.ChartHadMove, 'chart never received Move');
+    Check(St.Taps = 0, 'no tap on edge swipe');
+    Check(not RT.Touching, 'touch ended');
+    WriteLn('[PASS] Touch edge swipe drawer (edge_drag_tests a_swipe_in_from_the_edge...)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchEdgeAlongOrOffEdgeLeavesContent;
+var
+  St: TEdgeSwipeState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeSwipeDrawerView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    TouchSwipe(RT, 5.0, 20.0, 5.0, 120.0);
+    Check(not St.DrawerDown, 'vertical along edge band is not a left edge swipe');
+    ClearEdgeGestureState(St);
+    TouchSwipe(RT, 100.0, 100.0, 180.0, 100.0);
+    Check(not St.DrawerDown, 'off-edge horizontal swipe is not drawer edge');
+    Check(St.ChartDown, 'chart heard press off edge');
+    Check(not St.ChartUpCancel, 'chart drag completed without cancel');
+    WriteLn('[PASS] Touch edge along/off edge leaves content drag');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchEdgeInnermostHandlerWins;
+var
+  St: TEdgeSwipeState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.PageOpen := True;
+  RT := TLuniRuntime.Create(@St, @EdgeSwipePageView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    TouchSwipe(RT, 5.0, 100.0, 85.0, 100.0);
+    Check(St.BackDown, 'page edge Down');
+    Check(St.BackUp, 'page edge Up');
+    Check(not St.DrawerDown, 'root drawer must not run when page overlays');
+    WriteLn('[PASS] Touch edge innermost handler wins');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPointerDragFromEdgeIsContentNotEdge;
+var
+  St: TEdgeSwipeState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeSwipeDrawerView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.PointerMove(5.0, 100.0);
+    RT.PointerDown(5.0, 100.0);
+    RT.PointerMove(85.0, 100.0);
+    RT.PointerUp(85.0, 100.0);
+    RT.Frame(1.0 / 60.0);
+    Check(not St.DrawerDown, 'mouse drag from edge is not on_edge_drag');
+    Check(St.ChartDown, 'chart heard mouse down');
+    Check(not St.ChartUpCancel, 'chart mouse drag not cancelled');
+    WriteLn('[PASS] Pointer drag from edge stays content on_drag');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchEdgeBeatsScrollXStrip;
+var
+  St: TEdgeSwipeState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeStripDrawerView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.ScrollMaxX('strip') > 50.0, 'strip must be horizontally scrollable');
+    TouchSwipe(RT, 5.0, 250.0, 85.0, 250.0);
+    Check(St.DrawerUp, 'left edge swipe reaches drawer Up');
+    Check(RT.ScrollOffsetX('strip') < 0.5, 'filmstrip did not pan when edge claimed');
+    WriteLn('[PASS] Touch edge swipe beats horizontal ScrollX strip');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchScrollXPanOnStrip;
+var
+  St: TEdgeSwipeState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeStripDrawerView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 200.0, 250.0, 0.0);
+    RT.Touch(1, tpMoved, 120.0, 250.0, 0.01);
+    RT.Touch(1, tpEnded, 120.0, 250.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Check(RT.ScrollOffsetX('strip') > 10.0, 'horizontal pan must scroll strip');
+    Check(not St.DrawerDown, 'center strip pan is not edge drag');
+    WriteLn('[PASS] Touch horizontal pan on ScrollX strip');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PEdgeZoneState = ^TEdgeZoneState;
+  TEdgeZoneState = record
+    RowTaps: Integer;
+    EdgeUp: Boolean;
+    EdgeCancel: Boolean;
+    LogN: Integer;
+    LogPhase: array[0..9] of TLuniDragPhase;
+    LogData: array[0..9] of Single;
+    EdgeFieldN: Integer;
+    EdgeFieldBad: Boolean;
+    DragLogN: Integer;
+    DragEdgeSeen: Boolean;
+  end;
+
+procedure OnEdgeListRowPress(State: Pointer);
+begin
+  Inc(PEdgeZoneState(State)^.RowTaps);
+end;
+
+procedure OnEdgeZoneDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PEdgeZoneState;
+  I: Integer;
+begin
+  S := State;
+  case Drag.Phase of
+    dpDown: Drag.Data := 7.0;
+    dpMove: Drag.Data := Drag.Data + 1.0;
+  end;
+  I := S^.LogN;
+  if I <= High(S^.LogPhase) then
+  begin
+    S^.LogPhase[I] := Drag.Phase;
+    S^.LogData[I] := Drag.Data;
+    Inc(S^.LogN);
+  end;
+  if Drag.Phase = dpUp then
+  begin
+    S^.EdgeUp := True;
+    S^.EdgeCancel := Drag.Cancelled;
+  end;
+end;
+
+procedure OnEdgeFieldEdge(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PEdgeZoneState;
+begin
+  S := State;
+  if not Drag.HasEdge or (Drag.Edge <> seLeft) then
+    S^.EdgeFieldBad := True;
+  Inc(S^.EdgeFieldN);
+end;
+
+procedure OnEdgeFieldChartDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PEdgeZoneState;
+begin
+  S := State;
+  if Drag.HasEdge then
+    S^.DragEdgeSeen := True;
+  Inc(S^.DragLogN);
+end;
+
+function EdgeListZoneView(State: Pointer): TEl;
+var
+  List: TEl;
+  I: Integer;
+begin
+  List := LuniCol.Key('list').W(300.0).H(300.0).ScrollY(True);
+  for I := 0 to 29 do
+    List.Child(LuniEl.WFull.H(40.0).OnPress(@OnEdgeListRowPress));
+  Result := LuniCol.Key('root').Size(300.0, 300.0)
+    .OnEdgeDrag(seLeft, 20.0, @OnEdgeZoneDrag)
+    .Child(List);
+end;
+
+function EdgeFieldView(State: Pointer): TEl;
+begin
+  Result := LuniCol.Size(300.0, 300.0)
+    .OnEdgeDrag(seLeft, 20.0, @OnEdgeFieldEdge)
+    .Child(LuniEl.Size(300.0, 300.0).OnDrag(@OnEdgeFieldChartDrag));
+end;
+
+procedure TestTouchEdgeOverListNoScroll;
+var
+  St: TEdgeZoneState;
+  RT: TLuniRuntime;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeListZoneView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.ScrollMax('list') > 1.0, 'list must be scrollable');
+    RT.Touch(1, tpStarted, 5.0, 150.0, 0.0);
+    for I := 1 to 4 do
+      RT.Touch(1, tpMoved, 5.0 + 20.0 * I, 150.0 - 2.0 * I, I * 0.01);
+    RT.Touch(1, tpEnded, 85.0, 142.0, 0.05);
+    for I := 1 to 10 do
+      RT.Frame(1.0 / 60.0);
+    Check(St.EdgeUp and not St.EdgeCancel, 'edge swipe completes');
+    Check(RT.ScrollOffset('list') < 0.5, 'vertical list did not pan when edge claimed');
+    Check(St.RowTaps = 0, 'edge swipe must not tap rows');
+    WriteLn('[PASS] Touch edge swipe over ScrollY list (edge_drag_tests zone)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchEdgeSwipeCancelled;
+var
+  St: TEdgeZoneState;
+  RT: TLuniRuntime;
+  Ups: Integer;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeListZoneView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 5.0, 150.0, 0.0);
+    RT.Touch(1, tpMoved, 40.0, 150.0, 0.01);
+    RT.Touch(1, tpCancelled, 40.0, 150.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Ups := 0;
+    for I := 0 to St.LogN - 1 do
+      if St.LogPhase[I] = dpUp then
+        Inc(Ups);
+    Check(Ups = 1, 'exactly one edge Up on cancel');
+    Check(St.EdgeCancel, 'edge Up is cancelled');
+    Check(St.RowTaps = 0, 'cancelled edge must not tap');
+    Check(not RT.Touching, 'touch cleared');
+    WriteLn('[PASS] Touch cancelled edge swipe');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchEdgeDragDataAcrossPhases;
+var
+  St: TEdgeZoneState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeListZoneView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    TouchSwipe(RT, 5.0, 150.0, 85.0, 150.0);
+    Check(St.LogN = 6, 'down + 4 moves + up');
+    Check(St.LogPhase[0] = dpDown, 'first Down');
+    Check(Abs(St.LogData[0] - 7.0) < 0.01, 'Down data=7');
+    Check(St.LogPhase[5] = dpUp, 'last Up');
+    Check(Abs(St.LogData[5] - 11.0) < 0.01, 'Up data=11 after 4 moves');
+    WriteLn('[PASS] Touch edge Drag.Data carries across phases');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PAtOnceSliderState = ^TAtOnceSliderState;
+  TAtOnceSliderState = record
+    SliderMove: Boolean;
+    SliderUp: Boolean;
+    Menus: Integer;
+    EdgeEvents: Integer;
+  end;
+
+procedure OnAtOnceSliderDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PAtOnceSliderState;
+begin
+  S := State;
+  if Drag.Phase = dpMove then S^.SliderMove := True;
+  if Drag.Phase = dpUp then S^.SliderUp := True;
+end;
+
+procedure OnAtOnceSliderMenu(State: Pointer; const Ev: TLuniPointerEvent; var Tx: TLuniTx);
+begin
+  Inc(PAtOnceSliderState(State)^.Menus);
+end;
+
+function AtOnceSliderZoneView(State: Pointer): TEl;
+begin
+  Result := LuniCol.Key('root').Size(300.0, 300.0)
+    .OnEdgeDrag(seLeft, 20.0, @OnEdgeZoneDrag)
+    .Child(LuniEl.Key('slider').Size(300.0, 60.0).TouchDragsAtOnce
+      .OnSecondaryPress(@OnAtOnceSliderMenu)
+      .OnDrag(@OnAtOnceSliderDrag));
+end;
+
+procedure TestTouchAtOnceDragAlongEdgeNoHold;
+var
+  St: TAtOnceSliderState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @AtOnceSliderZoneView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 5.0, 20.0, 0.0);
+    RT.Frame(0.8);
+    RT.Touch(1, tpMoved, 5.0, 50.0, 0.81);
+    RT.Touch(1, tpEnded, 5.0, 50.0, 0.82);
+    RT.Frame(0.83);
+    Check(St.Menus = 0, 'touch_drags_at_once suppresses long-press menu');
+    Check(St.SliderMove, 'slider dragged along edge band');
+    Check(St.SliderUp, 'slider drag completed');
+    WriteLn('[PASS] Touch touch_drags_at_once along edge (edge_drag_tests zone)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PPinchLogState = ^TPinchLogState;
+  TPinchLogState = record
+    N: Integer;
+    SiblingN: Integer;
+    Taps: Integer;
+    Secondary: Integer;
+    DragN: Integer;
+    LastDragUp: Boolean;
+    LastDragCancelled: Boolean;
+    Phases: array[0..31] of TLuniGesturePhase;
+    Deltas: array[0..31] of Single;
+    LocalX: array[0..31] of Single;
+    LocalY: array[0..31] of Single;
+    MagnifyWheel: array[0..31] of Boolean;
+    SiblingMagnifyWheel: array[0..31] of Boolean;
+  end;
+
+procedure OnPinchChartTap(State: Pointer);
+begin
+  Inc(PPinchLogState(State)^.Taps);
+end;
+
+procedure OnPinchChartSecondary(State: Pointer; const Ev: TLuniPointerEvent; var Tx: TLuniTx);
+begin
+  Inc(PPinchLogState(State)^.Secondary);
+end;
+
+function OnPinchMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PPinchLogState;
+  I: Integer;
+begin
+  S := State;
+  I := S^.N;
+  if I <= High(S^.Phases) then
+  begin
+    S^.Phases[I] := Ev.Phase;
+    S^.Deltas[I] := Ev.Delta;
+    S^.LocalX[I] := Ev.X;
+    S^.LocalY[I] := Ev.Y;
+    S^.MagnifyWheel[I] := Ev.Wheel;
+    Inc(S^.N);
+  end;
+  Result := True;
+end;
+
+function OnSiblingPinchMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PPinchLogState;
+  I: Integer;
+begin
+  S := State;
+  I := S^.SiblingN;
+  if I <= High(S^.SiblingMagnifyWheel) then
+  begin
+    S^.SiblingMagnifyWheel[I] := Ev.Wheel;
+    Inc(S^.SiblingN);
+  end;
+  Result := True;
+end;
+
+procedure OnPinchChartDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PPinchLogState;
+begin
+  S := State;
+  Inc(S^.DragN);
+  if Drag.Phase = dpUp then
+  begin
+    S^.LastDragUp := True;
+    S^.LastDragCancelled := Drag.Cancelled;
+  end;
+end;
+
+function PinchChartView(State: Pointer): TEl;
+begin
+  Result := LuniCol.WFull.HFull
+    .Child(LuniEl.Key('chart').Absolute(50.0, 50.0).Size(200.0, 200.0)
+      .OnPress(@OnPinchChartTap).OnMagnify(@OnPinchMagnify));
+end;
+
+function PinchOwnerChartView(State: Pointer): TEl;
+begin
+  Result := LuniCol.WFull.HFull
+    .Child(LuniEl.Key('chart').Absolute(50.0, 50.0).Size(200.0, 200.0)
+      .OnPress(@OnPinchChartTap).OnSecondaryPress(@OnPinchChartSecondary)
+      .OnDrag(@OnPinchChartDrag).OnMagnify(@OnPinchMagnify))
+    .Child(LuniEl.Key('sibling').Absolute(270.0, 50.0).Size(100.0, 200.0)
+      .OnMagnify(@OnSiblingPinchMagnify));
+end;
+
+type
+  PPinchChartRigState = ^TPinchChartRigState;
+  TPinchChartRigState = record
+    Log: TPinchLogState;
+    ModalOpen: Boolean;
+    UseInertChart: Boolean;
+    AcceptMagnify: Boolean;
+    ShowChart: Boolean;
+    LiveOnly: Boolean;
+    LiveZoom: TLiveFloat;
+    PinchLiveZoom: Single;
+  end;
+
+function OnPinchRigMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+var
+  Rig: PPinchChartRigState;
+  Z: Single;
+begin
+  Rig := State;
+  OnPinchMagnify(@Rig^.Log, Ev, Tx);
+  if Rig^.LiveOnly then
+  begin
+    TxLiveOnly(Tx);
+    if Ev.Phase <> gpEnded then
+    begin
+      Z := Rig^.PinchLiveZoom * (1.0 + Ev.Delta);
+      if Z < 0.1 then Z := 0.1
+      else if Z > 8.0 then Z := 8.0;
+      Rig^.PinchLiveZoom := Z;
+      LiveFloatSet(Rig^.LiveZoom, Z);
+    end;
+  end;
+  Result := Rig^.AcceptMagnify;
+end;
+
+procedure OnPinchRigTap(State: Pointer);
+begin
+  OnPinchChartTap(@PPinchChartRigState(State)^.Log);
+end;
+
+procedure OnPinchRigSecondary(State: Pointer; const Ev: TLuniPointerEvent; var Tx: TLuniTx);
+begin
+  OnPinchChartSecondary(@PPinchChartRigState(State)^.Log, Ev, Tx);
+end;
+
+procedure OnPinchRigDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+begin
+  OnPinchChartDrag(@PPinchChartRigState(State)^.Log, Drag, Tx);
+end;
+
+function PinchChartRigView(State: Pointer): TEl;
+var
+  S: PPinchChartRigState;
+  ChartEl, Body: TEl;
+begin
+  S := State;
+  Body := LuniCol.Key('body').WFull.H(1200.0);
+  if S^.ShowChart then
+  begin
+    ChartEl := LuniEl.Key('chart').Absolute(50.0, 50.0).Size(200.0, 200.0)
+      .OnPress(@OnPinchRigTap).OnSecondaryPress(@OnPinchRigSecondary)
+      .OnDrag(@OnPinchRigDrag).OnMagnify(@OnPinchRigMagnify);
+    if S^.UseInertChart then
+      ChartEl := ChartEl.Inert;
+    Body := Body.Child(ChartEl);
+  end;
+  Body := Body.Child(LuniEl.Key('sibling').Absolute(270.0, 50.0).Size(100.0, 200.0)
+    .OnMagnify(@OnSiblingPinchMagnify));
+  Result := LuniCol.WFull.HFull
+    .Child(KitScrollArea('list_chart', 400.0, 400.0, True).Child(Body));
+  if S^.ModalOpen then
+    Result.Child(LuniEl.Key('sheet').Absolute(10.0, 10.0).Size(80.0, 80.0).Modal);
+end;
+
+type
+  PNestedPinchState = ^TNestedPinchState;
+  TNestedPinchState = record
+    InnerN: Integer;
+    OuterN: Integer;
+    OuterTakes: Boolean;
+  end;
+
+function OnNestedInnerMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PNestedPinchState(State)^.InnerN);
+  Result := False;
+end;
+
+function OnNestedOuterMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PNestedPinchState(State)^.OuterN);
+  Result := PNestedPinchState(State)^.OuterTakes;
+end;
+
+function NestedDecliningPinchView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('outer').Size(200.0, 200.0).OnMagnify(@OnNestedOuterMagnify)
+    .Child(LuniEl.Key('inner').Size(100.0, 100.0).OnMagnify(@OnNestedInnerMagnify));
+end;
+
+function PinchScrollPanView(State: Pointer): TEl;
+var
+  Body: TEl;
+begin
+  Body := LuniCol.Key('body').WFull.H(1200.0)
+    .Child(LuniEl.Key('chart').Size(400.0, 400.0).OnMagnify(@OnPinchMagnify));
+  Result := LuniCol.WFull.HFull
+    .Child(KitScrollArea('list_pinch', 400.0, 400.0, True).Child(Body));
+end;
+
+procedure TestTwoFingerPinchSpanSlop;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+  Expected: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 200.0, 150.0, 0.01);
+    RT.Frame(1.0 / 60.0);
+    Check(RT.Touching, 'two-finger pinch session active');
+    Check(St.N = 0, 'landing waits for span slop');
+    RT.Touch(2, tpMoved, 216.0, 150.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 0, 'span change within SPAN_SLOP emits nothing');
+    RT.Touch(2, tpMoved, 226.0, 150.0, 0.03);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 2, 'Began + Moved after slop');
+    Check(St.Phases[0] = gpBegan, 'first magnify Began');
+    Check(St.Deltas[0] = 0.0, 'Began delta zero');
+    Check(St.Phases[1] = gpMoved, 'second magnify Moved');
+    Expected := 126.0 / 116.0 - 1.0;
+    Check(Abs(St.Deltas[1] - Expected) < 1e-3, 'slop-subtracted first move delta');
+    RT.Touch(2, tpEnded, 226.0, 150.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 3, 'Ended after lifting finger 2');
+    Check(St.Phases[2] = gpEnded, 'third magnify Ended');
+    Check(RT.Touching, 'finger 1 still down in PostPinch');
+    RT.Touch(1, tpEnded, 0.0, 150.0, 0.05);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 3, 'no second Ended after finger 1 lifts');
+    Check(St.Taps = 0, 'PostPinch lift must not tap');
+    Check(not RT.Touching, 'idle after final lift');
+    WriteLn('[PASS] Two-finger pinch span slop (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchBelowSlopLifting;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 200.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 210.0, 150.0, 0.02);
+    RT.Touch(2, tpEnded, 210.0, 150.0, 0.03);
+    Check(RT.Touching, 'PostPinch with finger 1 down after sub-slop lift');
+    RT.Touch(1, tpEnded, 100.0, 150.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 0, 'sub-slop pinch emits no magnify');
+    Check(St.Taps = 0, 'cancelled press prevents tap');
+    Check(not RT.Touching, 'idle after both lift');
+    WriteLn('[PASS] Pinch below slop lifting (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchPostPinchRatcheting;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+  DragsBefore: Integer;
+  Expected: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 160.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 200.0, 150.0, 0.02);
+    RT.Touch(2, tpEnded, 200.0, 150.0, 0.03);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 3, 'first pinch Began+Moved+Ended');
+    Check(St.Phases[2] = gpEnded, 'first pinch ended phase');
+    Check(RT.Touching, 'PostPinch touching after lift finger 2');
+    DragsBefore := St.DragN;
+    RT.Touch(1, tpMoved, 130.0, 150.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 3, 'PostPinch move emits no magnify');
+    Check(St.DragN = DragsBefore, 'PostPinch move emits no drag');
+    RT.Touch(3, tpStarted, 190.0, 150.0, 0.05);
+    RT.Touch(3, tpMoved, 220.0, 150.0, 0.06);
+    RT.Touch(3, tpEnded, 220.0, 150.0, 0.07);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 6, 'ratcheting second pinch adds Began+Moved+Ended');
+    Check(St.Phases[3] = gpBegan, 'second pinch began');
+    Check(St.Phases[4] = gpMoved, 'second pinch moved');
+    Expected := 90.0 / 76.0 - 1.0;
+    Check(Abs(St.Deltas[4] - Expected) < 1e-3, 'second pinch slop delta from updated anchor');
+    Check(St.Phases[5] = gpEnded, 'second pinch ended');
+    Check(RT.Touching, 'still touching after second pinch');
+    RT.Touch(1, tpEnded, 130.0, 150.0, 0.08);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 6, 'no extra Ended on final lift');
+    Check(St.Taps = 0, 'PostPinch ratchet must not tap');
+    Check(not RT.Touching, 'idle after finger 1 lifts');
+    WriteLn('[PASS] Pinch PostPinch ratcheting (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchOwnerLockOverSibling;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchOwnerChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 160.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 186.0, 150.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 2, 'pinch began on chart');
+    Check(St.SiblingN = 0, 'sibling idle at pinch start');
+    RT.Touch(1, tpMoved, 260.0, 150.0, 0.03);
+    RT.Touch(2, tpMoved, 380.0, 150.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 4, 'locked chart receives moves over sibling');
+    Check(St.SiblingN = 0, 'sibling must not steal active pinch');
+    Check(Abs(St.LocalX[3] - 270.0) < 1.0, 'local X relative to chart owner at drifted mid');
+    WriteLn('[PASS] Pinch owner lock over sibling (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchNearEdgeLocksChartOwner;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchOwnerChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 240.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 248.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 270.0, 150.0, 0.02);
+    RT.Touch(2, tpEnded, 270.0, 150.0, 0.03);
+    RT.Touch(1, tpEnded, 240.0, 150.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 3, 'chart receives Began, Moved, Ended despite mid crossing edge during slop');
+    Check(St.Phases[0] = gpBegan, 'first magnify Began');
+    Check(Abs(St.LocalX[0] - 205.0) < 1.0, 'Began uses live mid in chart local coords');
+    Check(St.SiblingN = 0, 'sibling magnify idle');
+    WriteLn('[PASS] Pinch near-edge owner lock (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchCancelsActiveDragAndHold;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchOwnerChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    Check(RT.TouchHoldDeadline > 0.0, 'pending touch arms hold timer');
+    Check(RT.Pressing, 'single touch pressing before slop');
+    RT.Touch(1, tpMoved, 120.0, 150.0, 0.02);
+    RT.Touch(2, tpStarted, 200.0, 150.0, 0.03);
+    Check(RT.TouchHoldDeadline < 0.0, 'pinch clears hold wake deadline');
+    Check(not RT.Pressing, 'pinch drops pointer press state');
+    RT.Touch(2, tpMoved, 230.0, 150.0, 0.04);
+    RT.Touch(2, tpEnded, 230.0, 150.0, 0.05);
+    RT.Touch(1, tpEnded, 120.0, 150.0, 0.06);
+    RT.Frame(1.0);
+    Check(St.Taps = 0, 'pinch after drag must not click');
+    Check(St.LastDragUp, 'chart drag received Up');
+    Check(St.LastDragCancelled, 'active drag Up must be cancelled');
+    Check(St.N = 3, 'pinch Began+Moved+Ended after drag cancel');
+    WriteLn('[PASS] Pinch cancels active drag and hold (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchStopsTouchPanWithoutFling;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+  Panned: Single;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchScrollPanView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.ScrollMax('list_pinch') > 90.0, 'scroll list must pan enough');
+    RT.Touch(1, tpStarted, 150.0, 300.0, 0.0);
+    for I := 1 to 5 do
+      RT.Touch(1, tpMoved, 150.0, 300.0 - 20.0 * I, I * 0.01);
+    RT.Frame(1.0 / 60.0);
+    Panned := RT.ScrollOffset('list_pinch');
+    Check(Panned >= 90.0, 'finger 1 must be panning list');
+    RT.Touch(2, tpStarted, 250.0, 200.0, 0.055);
+    RT.Touch(1, tpMoved, 120.0, 150.0, 0.065);
+    RT.Touch(2, tpMoved, 280.0, 150.0, 0.075);
+    RT.Touch(2, tpEnded, 280.0, 150.0, 0.085);
+    RT.Touch(1, tpEnded, 120.0, 150.0, 0.095);
+    for I := 1 to 30 do
+      RT.Frame(1.0 / 60.0);
+    Check(Abs(RT.ScrollOffset('list_pinch') - Panned) < 0.5,
+      'pinch stops pan with zero fling');
+    Check(St.Taps = 0, 'pinch mid-pan must not tap');
+    Check(St.N >= 3, 'pinch emits magnify phases');
+    Check(St.Phases[0] = gpBegan, 'magnify began');
+    Check(St.Phases[St.N - 1] = gpEnded, 'magnify ended');
+    WriteLn('[PASS] Pinch stops touch pan without fling (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PMultiGestureState = ^TMultiGestureState;
+  TMultiGestureState = record
+    WheelN: Integer;
+    MagnifyN: Integer;
+    RotateN: Integer;
+    EvN: Integer;
+    EvKind: array[0..31] of Integer;
+    PanX: Single;
+    PanY: Single;
+    WheelPhases: array[0..15] of TLuniGesturePhase;
+    WheelDx: array[0..15] of Single;
+    WheelDy: array[0..15] of Single;
+    WheelTouch: array[0..15] of Boolean;
+    WheelPrecise: array[0..15] of Boolean;
+    RotatePhases: array[0..15] of TLuniGesturePhase;
+    RotateDegrees: array[0..15] of Single;
+    TotalAngle: Single;
+  end;
+
+procedure MultiGesturePushKind(S: PMultiGestureState; Kind: Integer);
+begin
+  if S^.EvN <= High(S^.EvKind) then
+  begin
+    S^.EvKind[S^.EvN] := Kind;
+    Inc(S^.EvN);
+  end;
+end;
+
+function OnMultiCanvasWheel(State: Pointer; const Ev: TLuniWheelEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PMultiGestureState;
+  I: Integer;
+begin
+  S := State;
+  MultiGesturePushKind(S, 0);
+  I := S^.WheelN;
+  if I <= High(S^.WheelPhases) then
+  begin
+    S^.WheelPhases[I] := Ev.Phase;
+    S^.WheelDx[I] := Ev.Dx;
+    S^.WheelDy[I] := Ev.Dy;
+    S^.WheelTouch[I] := Ev.Touch;
+    S^.WheelPrecise[I] := Ev.Precise;
+    Inc(S^.WheelN);
+  end;
+  S^.PanX := S^.PanX + Ev.Dx;
+  S^.PanY := S^.PanY + Ev.Dy;
+  Result := True;
+end;
+
+function OnMultiCanvasMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+begin
+  MultiGesturePushKind(PMultiGestureState(State), 1);
+  Inc(PMultiGestureState(State)^.MagnifyN);
+  Result := True;
+end;
+
+function OnMultiCanvasRotate(State: Pointer; const Ev: TLuniRotateEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PMultiGestureState;
+  I: Integer;
+begin
+  S := State;
+  MultiGesturePushKind(S, 2);
+  I := S^.RotateN;
+  if I <= High(S^.RotatePhases) then
+  begin
+    S^.RotatePhases[I] := Ev.Phase;
+    S^.RotateDegrees[I] := Ev.Degrees;
+    Inc(S^.RotateN);
+  end;
+  S^.TotalAngle := S^.TotalAngle + Ev.Degrees;
+  Result := True;
+end;
+
+procedure Finger2AtSpanDegrees(AnchorX, AnchorY, Span, Deg: Single; out X, Y: Single);
+var
+  Rad: Single;
+begin
+  Rad := Deg * Pi / 180.0;
+  X := AnchorX + Span * Cos(Rad);
+  Y := AnchorY - Span * Sin(Rad);
+end;
+
+function MultiGestureCanvasView(State: Pointer): TEl;
+begin
+  Result := LuniCol.WFull.HFull
+    .Child(LuniEl.Key('chart').Absolute(50.0, 50.0).Size(200.0, 200.0)
+      .OnWheel(@OnMultiCanvasWheel).OnMagnify(@OnMultiCanvasMagnify)
+      .OnRotate(@OnMultiCanvasRotate));
+end;
+
+function RotateOnlyCanvasView(State: Pointer): TEl;
+begin
+  Result := LuniCol.WFull.HFull
+    .Child(LuniEl.Key('chart').Absolute(50.0, 50.0).Size(200.0, 200.0)
+      .OnRotate(@OnMultiCanvasRotate));
+end;
+
+type
+  PCanvasParityState = ^TCanvasParityState;
+  TCanvasParityState = record
+    AcceptWheel: Boolean;
+    EnableWheel: Boolean;
+    EnableMagnify: Boolean;
+    EnableRotate: Boolean;
+    LiveOnly: Boolean;
+    WheelN: Integer;
+    MagnifyN: Integer;
+    RotateN: Integer;
+    SiblingWheelN: Integer;
+    SiblingMagnifyN: Integer;
+    SiblingRotateN: Integer;
+    WheelPhases: array[0..15] of TLuniGesturePhase;
+    EvKind: array[0..31] of Integer;
+    EvN: Integer;
+  end;
+
+procedure CanvasParityPushKind(S: PCanvasParityState; Kind: Integer);
+begin
+  if S^.EvN <= High(S^.EvKind) then
+  begin
+    S^.EvKind[S^.EvN] := Kind;
+    Inc(S^.EvN);
+  end;
+end;
+
+function OnCanvasParityWheel(State: Pointer; const Ev: TLuniWheelEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PCanvasParityState;
+  I: Integer;
+begin
+  S := State;
+  CanvasParityPushKind(S, 0);
+  I := S^.WheelN;
+  if I <= High(S^.WheelPhases) then
+  begin
+    S^.WheelPhases[I] := Ev.Phase;
+    Inc(S^.WheelN);
+  end;
+  if S^.LiveOnly then
+    TxLiveOnly(Tx);
+  Result := S^.AcceptWheel;
+end;
+
+function OnCanvasParityMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PCanvasParityState;
+begin
+  S := State;
+  CanvasParityPushKind(S, 1);
+  Inc(S^.MagnifyN);
+  if S^.LiveOnly then
+    TxLiveOnly(Tx);
+  Result := True;
+end;
+
+function OnCanvasParityRotate(State: Pointer; const Ev: TLuniRotateEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PCanvasParityState;
+begin
+  S := State;
+  CanvasParityPushKind(S, 2);
+  Inc(S^.RotateN);
+  if S^.LiveOnly then
+    TxLiveOnly(Tx);
+  Result := True;
+end;
+
+function OnCanvasParitySiblingWheel(State: Pointer; const Ev: TLuniWheelEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PCanvasParityState(State)^.SiblingWheelN);
+  Result := True;
+end;
+
+function OnCanvasParitySiblingMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PCanvasParityState(State)^.SiblingMagnifyN);
+  Result := True;
+end;
+
+function OnCanvasParitySiblingRotate(State: Pointer; const Ev: TLuniRotateEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PCanvasParityState(State)^.SiblingRotateN);
+  Result := True;
+end;
+
+function CanvasParityScrollView(State: Pointer): TEl;
+var
+  S: PCanvasParityState;
+  Chart, Sibling, Body: TEl;
+begin
+  S := State;
+  Chart := LuniEl.Key('chart').Absolute(50.0, 50.0).Size(200.0, 200.0);
+  if S^.EnableWheel then
+    Chart := Chart.OnWheel(@OnCanvasParityWheel);
+  if S^.EnableMagnify then
+    Chart := Chart.OnMagnify(@OnCanvasParityMagnify);
+  if S^.EnableRotate then
+    Chart := Chart.OnRotate(@OnCanvasParityRotate);
+  Sibling := LuniEl.Key('sibling').Absolute(270.0, 50.0).Size(100.0, 200.0)
+    .OnWheel(@OnCanvasParitySiblingWheel)
+    .OnMagnify(@OnCanvasParitySiblingMagnify)
+    .OnRotate(@OnCanvasParitySiblingRotate);
+  Body := LuniCol.Key('body').WFull.H(1200.0).Child(Chart).Child(Sibling);
+  Result := LuniCol.WFull.HFull
+    .Child(KitScrollArea('list', 400.0, 400.0, True).Child(Body));
+end;
+
+function CanvasParityEvKindPresent(const S: TCanvasParityState; Kind: Integer): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 0 to S.EvN - 1 do
+    if S.EvKind[I] = Kind then
+      Exit(True);
+end;
+
+procedure TestTouchPanOwnerLocksAllChannelsLiveOnly;
+var
+  St: TCanvasParityState;
+  RT: TLuniRuntime;
+  CommitsBefore: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.AcceptWheel := True;
+  St.EnableWheel := True;
+  St.EnableMagnify := True;
+  St.EnableRotate := True;
+  St.LiveOnly := True;
+  RT := TLuniRuntime.Create(@St, @CanvasParityScrollView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 110.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 190.0, 150.0, 0.01);
+    RT.Frame(1.0 / 60.0);
+    CommitsBefore := RT.ViewCommitCount;
+    RT.Touch(1, tpMoved, 120.0, 160.0, 0.02);
+    RT.Touch(2, tpMoved, 230.0, 110.0, 0.03);
+    RT.Frame(1.0 / 60.0);
+    RT.Touch(1, tpMoved, 280.0, 150.0, 0.04);
+    RT.Touch(2, tpMoved, 370.0, 120.0, 0.05);
+    RT.Touch(2, tpEnded, 370.0, 120.0, 0.06);
+    RT.Touch(1, tpEnded, 280.0, 150.0, 0.07);
+    RT.Frame(1.0 / 60.0);
+    Check(RT.ViewCommitCount = CommitsBefore,
+      'live_only skips view commits across wheel, magnify, and rotate');
+    Check((St.SiblingWheelN = 0) and (St.SiblingMagnifyN = 0) and (St.SiblingRotateN = 0),
+      'all three channel owners stay locked to chart across bounds');
+    Check(CanvasParityEvKindPresent(St, 0), 'wheel events on chart');
+    Check(CanvasParityEvKindPresent(St, 1), 'magnify events on chart');
+    Check(CanvasParityEvKindPresent(St, 2), 'rotate events on chart');
+    WriteLn('[PASS] Touch pan owner locks all channels + live_only (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestDecliningTouchWheelNeverScrollsList;
+var
+  St: TCanvasParityState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.AcceptWheel := False;
+  St.EnableWheel := True;
+  St.EnableMagnify := False;
+  St.EnableRotate := False;
+  RT := TLuniRuntime.Create(@St, @CanvasParityScrollView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 110.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 190.0, 150.0, 0.01);
+    RT.Touch(1, tpMoved, 110.0, 90.0, 0.02);
+    RT.Touch(2, tpMoved, 190.0, 90.0, 0.03);
+    RT.Touch(2, tpEnded, 190.0, 90.0, 0.04);
+    RT.Touch(1, tpEnded, 110.0, 90.0, 0.05);
+    RT.Frame(1.0 / 60.0);
+    Check(Abs(RT.ScrollOffset('list')) < 0.01, 'declining touch on_wheel must never scroll outer list');
+    Check(St.WheelN = 1, 'only Began offered; declined owner ignores Moved/Ended');
+    Check(St.WheelPhases[0] = gpBegan, 'declined wheel lone event is Began');
+    St.WheelN := 0;
+    St.EvN := 0;
+    RT.TouchWheel(150.0, 150.0, 0.0, -40.0);
+    RT.Frame(1.0 / 60.0);
+    Check(Abs(RT.ScrollOffset('list')) < 0.01, 'direct touch WheelEvent never falls through to scroll view');
+    WriteLn('[PASS] Declining touch wheel never scrolls list (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestMagnifyOnlyInScrollListNeverScrollsOuter;
+var
+  St: TCanvasParityState;
+  RT: TLuniRuntime;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.AcceptWheel := True;
+  St.EnableWheel := False;
+  St.EnableMagnify := True;
+  St.EnableRotate := False;
+  RT := TLuniRuntime.Create(@St, @CanvasParityScrollView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 110.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 190.0, 150.0, 0.01);
+    RT.Touch(1, tpMoved, 90.0, 90.0, 0.02);
+    RT.Touch(2, tpMoved, 210.0, 90.0, 0.03);
+    RT.Touch(2, tpEnded, 210.0, 90.0, 0.04);
+    RT.Touch(1, tpEnded, 90.0, 90.0, 0.05);
+    RT.Frame(1.0 / 60.0);
+    Check(Abs(RT.ScrollOffset('list')) < 0.01, 'magnify-only pinch must not scroll outer list');
+    Check(St.MagnifyN > 0, 'magnify events delivered');
+    for I := 0 to St.EvN - 1 do
+      Check(St.EvKind[I] = 1, 'log is magnify-only');
+    WriteLn('[PASS] Magnify-only in scroll list never scrolls outer (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchTwistFiveDegreesSkipsRotateThenFires;
+var
+  St: TMultiGestureState;
+  RT: TLuniRuntime;
+  X2, Y2: Single;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @MultiGestureCanvasView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 200.0, 150.0, 0.01);
+    Finger2AtSpanDegrees(100.0, 150.0, 140.0, 5.0, X2, Y2);
+    RT.Touch(2, tpMoved, X2, Y2, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Check(St.MagnifyN > 0, 'span spread emits magnify');
+    Check(St.RotateN = 0, '5 deg twist within ROTATE_SLOP stays silent');
+    Finger2AtSpanDegrees(100.0, 150.0, 140.0, 20.0, X2, Y2);
+    RT.Touch(2, tpMoved, X2, Y2, 0.03);
+    Finger2AtSpanDegrees(100.0, 150.0, 140.0, 35.0, X2, Y2);
+    RT.Touch(2, tpMoved, X2, Y2, 0.04);
+    RT.Touch(2, tpEnded, X2, Y2, 0.05);
+    RT.Touch(1, tpEnded, 100.0, 150.0, 0.06);
+    RT.Frame(1.0 / 60.0);
+    Check(St.RotateN = 4, 'rotate Began + 2 Moved + Ended');
+    Check(St.RotatePhases[0] = gpBegan, 'rotate began');
+    Check(St.RotateDegrees[0] = 0.0, 'began degrees zero');
+    Check(St.RotatePhases[1] = gpMoved, 'first rotate move');
+    Check(Abs(St.RotateDegrees[1] - 12.0) < 0.1, 'slop-subtracted first rotate step');
+    Check(St.RotatePhases[2] = gpMoved, 'second rotate move');
+    Check(Abs(St.RotateDegrees[2] - 15.0) < 0.1, 'second rotate step delta');
+    Check(St.RotatePhases[3] = gpEnded, 'rotate ended');
+    Check(Abs(St.TotalAngle - 27.0) < 0.1, 'total rotated angle');
+    for I := 0 to St.EvN - 1 do
+      Check((St.EvKind[I] = 2) or (St.EvKind[I] = 1) or (St.EvKind[I] = 0),
+        'only wheel/magnify/rotate in log');
+    WriteLn('[PASS] Pinch twist 5 deg silent then rotate slop (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestRotateBelowMinSpanIgnored;
+var
+  St: TMultiGestureState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @RotateOnlyCanvasView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 150.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 150.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 155.0, 150.0, 0.02);
+    RT.Touch(2, tpMoved, 150.0, 145.0, 0.03);
+    RT.Touch(2, tpEnded, 150.0, 145.0, 0.04);
+    RT.Touch(1, tpEnded, 150.0, 150.0, 0.05);
+    RT.Frame(1.0 / 60.0);
+    Check(St.RotateN = 0, 'span below MIN_SPAN never triggers rotation');
+    Check(St.EvN = 0, 'no rotate events below min span');
+    WriteLn('[PASS] Rotate below MIN_SPAN ignored (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestRotateWrapAcross180BranchCut;
+var
+  St: TMultiGestureState;
+  RT: TLuniRuntime;
+  P0X, P0Y, P1X, P1Y, P2X, P2Y: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @RotateOnlyCanvasView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Finger2AtSpanDegrees(150.0, 150.0, 60.0, 175.0, P0X, P0Y);
+    Finger2AtSpanDegrees(150.0, 150.0, 60.0, -170.0, P1X, P1Y);
+    Finger2AtSpanDegrees(320.0, 150.0, 60.0, -155.0, P2X, P2Y); { midpoint drifted; finger 2 on 60pt ring }
+    RT.Touch(3, tpStarted, 150.0, 150.0, 0.10);
+    RT.Touch(4, tpStarted, P0X, P0Y, 0.11);
+    RT.Touch(4, tpMoved, P1X, P1Y, 0.12);
+    RT.Frame(1.0 / 60.0);
+    RT.Touch(3, tpMoved, 320.0, 150.0, 0.13);
+    RT.Touch(4, tpMoved, P2X, P2Y, 0.14);
+    RT.Touch(4, tpEnded, P2X, P2Y, 0.15);
+    RT.Touch(3, tpEnded, 320.0, 150.0, 0.16);
+    RT.Frame(1.0 / 60.0);
+    Check(Abs(St.TotalAngle - 22.0) < 0.15, 'branch-cut CCW total ~22 deg');
+    Check(St.RotatePhases[St.RotateN - 1] = gpEnded, 'rotate ends cleanly');
+    WriteLn('[PASS] Rotate wraps across 180 branch cut (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchWheelBeforeMagnifyOnDualMove;
+var
+  St: TMultiGestureState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @MultiGestureCanvasView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 140.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 180.0, 150.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    St.EvN := 0;
+    RT.Touch(1, tpMoved, 120.0, 170.0, 0.03);
+    RT.Touch(2, tpMoved, 260.0, 170.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.EvN >= 2, 'wheel then magnify on dual move');
+    Check(St.EvKind[0] = 0, 'wheel precedes magnify');
+    Check(St.EvKind[1] = 1, 'magnify follows wheel');
+    WriteLn('[PASS] Pinch wheel before magnify on dual move (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchSymmetricWheelBeganAheadOfMagnify;
+var
+  St: TMultiGestureState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @MultiGestureCanvasView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 110.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 190.0, 150.0, 0.01);
+    RT.Touch(1, tpMoved, 100.0, 150.0, 0.02);
+    RT.Touch(2, tpMoved, 200.0, 150.0, 0.03);
+    RT.Frame(1.0 / 60.0);
+    Check(St.EvN = 3, 'Wheel(Began), Magnify(Began), Magnify(Moved)');
+    Check(St.EvKind[0] = 0, 'first event wheel');
+    Check(St.EvKind[1] = 1, 'second event magnify began');
+    Check(St.EvKind[2] = 1, 'third event magnify moved');
+    WriteLn('[PASS] Symmetric pinch emits wheel Began before magnify (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchCancelsConfirmingHold;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+  Attempt: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchOwnerChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.SetTouchHoldPolicy(thpConfirmingTimer);
+    RT.SetPointerDispatch(pdBatched);
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Frame(0.6);
+    Check(RT.TouchHoldConfirming, 'hold past deadline enters confirming');
+    Attempt := RT.TouchHoldAttempt;
+    RT.Touch(2, tpStarted, 180.0, 150.0, 0.61);
+    Check(not RT.TouchHoldConfirming, 'second finger cancels confirming hold');
+    Check(not RT.ConfirmTouchHold(Attempt), 'stale ConfirmHold after pinch must not fire');
+    RT.Touch(2, tpEnded, 180.0, 150.0, 0.62);
+    RT.Touch(1, tpEnded, 100.0, 150.0, 0.63);
+    RT.Frame(0.0);
+    Check((St.Taps = 0) and (St.Secondary = 0), 'no tap or secondary after pinch takeover');
+    WriteLn('[PASS] Pinch cancels ConfirmingTimer hold (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTwoFingerParallelTouchWheel;
+var
+  St: TMultiGestureState;
+  RT: TLuniRuntime;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @MultiGestureCanvasView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 110.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 190.0, 150.0, 0.01);
+    RT.Touch(1, tpMoved, 118.0, 150.0, 0.02);
+    RT.Touch(2, tpMoved, 198.0, 150.0, 0.03);
+    RT.Frame(1.0 / 60.0);
+    Check(St.WheelN = 0, 'midpoint travel within PAN_SLOP emits nothing');
+    Check(St.MagnifyN = 0, 'no magnify within pan slop');
+    RT.Touch(1, tpMoved, 130.0, 150.0, 0.04);
+    RT.Touch(2, tpMoved, 210.0, 150.0, 0.05);
+    RT.Touch(2, tpEnded, 210.0, 150.0, 0.06);
+    RT.Touch(1, tpEnded, 130.0, 150.0, 0.07);
+    RT.Frame(1.0 / 60.0);
+    Check(St.WheelN >= 2, 'touch wheel Began+Moved at least');
+    Check(St.WheelPhases[0] = gpBegan, 'first wheel Began');
+    Check(St.WheelDx[0] = 0.0, 'Began delta zero');
+    Check(St.WheelPhases[St.WheelN - 1] = gpEnded, 'last wheel Ended');
+    Check(St.WheelDx[St.WheelN - 1] = 0.0, 'Ended delta zero');
+    for I := 0 to St.WheelN - 1 do
+    begin
+      Check(St.WheelTouch[I], 'touch wheel flag');
+      Check(St.WheelPrecise[I], 'precise wheel flag');
+    end;
+    Check(Abs(St.PanX - 12.0) < 1e-3, 'slop-subtracted pan X = 12');
+    Check(Abs(St.PanY) < 1e-3, 'pure horizontal pan');
+    Check(St.MagnifyN = 0, 'parallel drag must not magnify');
+    WriteLn('[PASS] Two-finger parallel touch wheel (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestThirdFingerIgnoredDuringPinch;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 160.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 200.0, 150.0, 0.02);
+    RT.Touch(3, tpStarted, 150.0, 200.0, 0.03);
+    RT.Touch(3, tpMoved, 180.0, 220.0, 0.04);
+    RT.Touch(3, tpEnded, 180.0, 220.0, 0.05);
+    RT.Touch(2, tpMoved, 250.0, 150.0, 0.06);
+    RT.Touch(1, tpEnded, 100.0, 150.0, 0.07);
+    RT.Touch(2, tpEnded, 250.0, 150.0, 0.08);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 4, 'third finger ignored: Began + 2 Moved + Ended');
+    Check(St.Phases[0] = gpBegan, 'phase 0 Began');
+    Check(St.Phases[1] = gpMoved, 'phase 1 Moved');
+    Check(St.Phases[2] = gpMoved, 'phase 2 Moved after span 100->150');
+    Check(Abs(St.Deltas[2] - (150.0 / 100.0 - 1.0)) < 1e-3, 'smooth continue after 3rd finger');
+    Check(St.Phases[3] = gpEnded, 'phase 3 Ended');
+    WriteLn('[PASS] Third finger ignored during pinch (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestCancelledFingerDuringPinch;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 160.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 200.0, 150.0, 0.02);
+    RT.Touch(1, tpCancelled, 0.0, 0.0, 0.03);
+    Check(RT.Touching, 'finger 2 remains down in PostPinch');
+    RT.Touch(2, tpCancelled, 0.0, 0.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 3, 'Began, Moved, single Ended on first cancel');
+    Check(St.Phases[2] = gpEnded, 'Ended phase');
+    Check(St.Deltas[2] = 0.0, 'Ended delta zero');
+    Check(Abs(St.LocalX[2] - 100.0) < 1.0, 'Ended local X at last valid mid');
+    Check(Abs(St.LocalY[2] - 100.0) < 1.0, 'Ended local Y at last valid mid');
+    Check(St.Taps = 0, 'cancelled pinch must not tap');
+    Check(not RT.Touching, 'idle after both cancel');
+    WriteLn('[PASS] Cancelled finger during pinch (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestCoincidentCollapsingPinchClampMinSpan;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 150.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 150.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 150.0, 150.0, 0.02);
+    RT.Touch(2, tpMoved, 170.0, 150.0, 0.03);
+    RT.Touch(2, tpMoved, 150.0, 150.0, 0.04);
+    RT.Touch(2, tpMoved, 154.0, 150.0, 0.05);
+    RT.Touch(2, tpMoved, 182.0, 150.0, 0.06);
+    RT.Touch(2, tpEnded, 182.0, 150.0, 0.07);
+    RT.Touch(1, tpEnded, 150.0, 150.0, 0.08);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 6, 'Began + 4 Moved + Ended without NaN');
+    for I := 0 to St.N - 1 do
+    begin
+      Check((not IsNan(St.Deltas[I])) and (not IsInfinite(St.Deltas[I]))
+        and (not IsNan(St.LocalX[I])) and (not IsInfinite(St.LocalX[I]))
+        and (not IsNan(St.LocalY[I])) and (not IsInfinite(St.LocalY[I])),
+        'magnify fields finite');
+      Check((1.0 + St.Deltas[I]) > 0.0, 'scale factor strictly positive');
+    end;
+    Check(Abs(St.Deltas[1] - (20.0 / 16.0 - 1.0)) < 1e-3, 'first spread delta');
+    Check(Abs(St.Deltas[2] - (16.0 / 20.0 - 1.0)) < 1e-3, 'collapse delta');
+    Check(Abs(St.Deltas[3]) < 1e-3, 'held collapse delta zero');
+    Check(Abs(St.Deltas[4] - (32.0 / 16.0 - 1.0)) < 1e-3, 'respread delta');
+    WriteLn('[PASS] Coincident/collapsing pinch MIN_SPAN clamp (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchListAreaIgnoresSecondFinger;
+var
+  Rig: TPinchChartRigState;
+  RT: TLuniRuntime;
+  Lifted, Coasted: Single;
+  I: Integer;
+begin
+  FillChar(Rig, SizeOf(Rig), 0);
+  Rig.ShowChart := True;
+  Rig.AcceptMagnify := True;
+  RT := TLuniRuntime.Create(@Rig, @PinchChartRigView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.ScrollMax('list_chart') > 100.0, 'chart rig list scrolls');
+    RT.Touch(1, tpStarted, 100.0, 350.0, 0.0);
+    for I := 1 to 5 do
+      RT.Touch(1, tpMoved, 100.0, 350.0 - 15.0 * I, I * 0.01);
+    RT.Touch(2, tpStarted, 200.0, 300.0, 0.055);
+    Check(not RT.TwoFingerGestureActive, 'second finger over list without magnify stays single');
+    RT.Touch(2, tpMoved, 260.0, 300.0, 0.06);
+    RT.Touch(2, tpEnded, 260.0, 300.0, 0.065);
+    RT.Touch(1, tpEnded, 100.0, 275.0, 0.068);
+    Lifted := RT.ScrollOffset('list_chart');
+    for I := 1 to 30 do
+      RT.Frame(1.0 / 60.0);
+    Coasted := RT.ScrollOffset('list_chart');
+    Check(Coasted > Lifted + 20.0, 'pan and fling uninterrupted');
+    Check(Rig.Log.N = 0, 'no magnify over plain list');
+    WriteLn('[PASS] No magnify handler area ignores second finger (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchInertChartIgnoresSecondFinger;
+var
+  Rig: TPinchChartRigState;
+  RT: TLuniRuntime;
+begin
+  FillChar(Rig, SizeOf(Rig), 0);
+  Rig.ShowChart := True;
+  Rig.AcceptMagnify := True;
+  Rig.UseInertChart := True;
+  RT := TLuniRuntime.Create(@Rig, @PinchChartRigView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 200.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 240.0, 150.0, 0.02);
+    RT.Touch(2, tpEnded, 240.0, 150.0, 0.03);
+    RT.Touch(1, tpEnded, 100.0, 150.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(Rig.Log.N = 0, 'inert on_magnify ignores second finger');
+    WriteLn('[PASS] Inert chart ignores pinch (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPinchModalBlocksSecondFinger;
+var
+  Rig: TPinchChartRigState;
+  RT: TLuniRuntime;
+begin
+  FillChar(Rig, SizeOf(Rig), 0);
+  Rig.ShowChart := True;
+  Rig.AcceptMagnify := True;
+  Rig.ModalOpen := True;
+  RT := TLuniRuntime.Create(@Rig, @PinchChartRigView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 200.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 240.0, 150.0, 0.02);
+    RT.Touch(2, tpEnded, 240.0, 150.0, 0.03);
+    RT.Touch(1, tpEnded, 100.0, 150.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(Rig.Log.N = 0, 'chart behind modal ignores second finger');
+    WriteLn('[PASS] Modal blocks pinch on covered chart (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestNestedDecliningPinchBubblesToOuter;
+var
+  St: TNestedPinchState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.OuterTakes := True;
+  RT := TLuniRuntime.Create(@St, @NestedDecliningPinchView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 20.0, 50.0, 0.0);
+    RT.Touch(2, tpStarted, 70.0, 50.0, 0.01);
+    RT.Touch(2, tpMoved, 100.0, 50.0, 0.02);
+    RT.Touch(1, tpMoved, 240.0, 240.0, 0.03);
+    RT.Touch(2, tpMoved, 290.0, 240.0, 0.04);
+    RT.Touch(2, tpEnded, 290.0, 240.0, 0.05);
+    RT.Touch(1, tpEnded, 240.0, 240.0, 0.06);
+    RT.Frame(1.0 / 60.0);
+    Check(St.InnerN = 1, 'declining inner hears Began only');
+    Check(St.OuterN = 5, 'outer owns Began + 3 Moved + Ended');
+    WriteLn('[PASS] Nested declining magnify bubbles to outer (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestDeclinedPinchBeganDropsMovedAndSibling;
+var
+  Rig: TPinchChartRigState;
+  RT: TLuniRuntime;
+begin
+  FillChar(Rig, SizeOf(Rig), 0);
+  Rig.ShowChart := True;
+  Rig.AcceptMagnify := False;
+  RT := TLuniRuntime.Create(@Rig, @PinchChartRigView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 160.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 190.0, 150.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Check(Rig.Log.N = 1, 'only Began offered before decline locks out Moved');
+    RT.Touch(1, tpMoved, 280.0, 150.0, 0.03);
+    RT.Touch(2, tpMoved, 360.0, 150.0, 0.04);
+    RT.Touch(2, tpEnded, 360.0, 150.0, 0.05);
+    RT.Touch(1, tpEnded, 280.0, 150.0, 0.06);
+    RT.Frame(1.0 / 60.0);
+    Check(Rig.Log.N = 1, 'declined pinch drops later chart magnifies');
+    Check(Rig.Log.SiblingN = 0, 'declined pinch must not steal sibling');
+    WriteLn('[PASS] Declined Began drops Moved/Ended (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestUnmountingPinchOwnerDropsLaterEvents;
+var
+  Rig: TPinchChartRigState;
+  RT: TLuniRuntime;
+begin
+  FillChar(Rig, SizeOf(Rig), 0);
+  Rig.ShowChart := True;
+  Rig.AcceptMagnify := True;
+  RT := TLuniRuntime.Create(@Rig, @PinchChartRigView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 160.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 190.0, 150.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Check(Rig.Log.N = 2, 'pinch Began + Moved before unmount');
+    Rig.ShowChart := False;
+    RT.SetViewport(400.0, 400.1);
+    RT.Frame(1.0 / 60.0);
+    RT.SetViewport(400.0, 400.0);
+    RT.Frame(1.0 / 60.0);
+    RT.Touch(1, tpMoved, 280.0, 150.0, 0.03);
+    RT.Touch(2, tpMoved, 360.0, 150.0, 0.04);
+    RT.Touch(2, tpEnded, 360.0, 150.0, 0.05);
+    RT.Touch(1, tpEnded, 280.0, 150.0, 0.06);
+    RT.Frame(1.0 / 60.0);
+    Check(Rig.Log.N = 2, 'unmounted owner drops subsequent magnifies');
+    Check(Rig.Log.SiblingN = 0, 'sibling untouched');
+    WriteLn('[PASS] Unmounting pinch owner drops events (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTrackpadPhasedMagnifyAndPinchWheel;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchOwnerChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.MagnifyEvent(0.0, 100.0, 100.0, gpBegan);
+    RT.Frame(1.0 / 60.0);
+    RT.MagnifyEvent(0.25, 320.0, 100.0, gpMoved);
+    RT.MagnifyEvent(0.0, 395.0, 395.0, gpEnded);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 3, 'phased trackpad Began+Moved+Ended on locked chart');
+    Check(St.SiblingN = 0, 'phased trackpad pinch stays on Began owner');
+    Check(Abs(St.LocalX[1] - 270.0) < 1.0, 'Moved local X relative to chart at drifted point');
+
+    FillChar(St, SizeOf(St), 0);
+    RT.MagnifyEvent(0.0, 10.0, 10.0, gpBegan);
+    Check(not RT.HasPendingInput, 'empty-space Began queues nothing');
+    RT.MagnifyEvent(0.2, 100.0, 100.0, gpMoved);
+    Check(not RT.HasPendingInput, 'declined phased Moved queues nothing');
+    RT.MagnifyEvent(0.0, 100.0, 100.0, gpEnded);
+    Check(not RT.HasPendingInput, 'declined phased Ended queues nothing');
+    Check(not RT.TouchMagnifyOwnerActive, 'declined gesture owner idle');
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 0, 'no magnify delivered after empty-space Began');
+
+    Check(RT.PinchWheel(100.0, 100.0, 20.0), 'ctrl wheel on chart');
+    Check(RT.PinchWheel(320.0, 100.0, 20.0), 'ctrl wheel on sibling');
+    RT.MagnifyEvent(0.1, 100.0, 100.0);
+    RT.MagnifyEvent(0.2, 320.0, 100.0);
+    RT.MagnifyEvent(0.3, 10.0, 10.0);
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 2, 'chart ctrl wheel + unphased magnify');
+    Check(St.MagnifyWheel[0] and (not St.MagnifyWheel[1]), 'wheel then unphased on chart');
+    Check(St.SiblingN = 2, 'sibling ctrl wheel + unphased magnify');
+    Check(St.SiblingMagnifyWheel[0] and (not St.SiblingMagnifyWheel[1]),
+      'sibling wheel then unphased');
+    WriteLn('[PASS] Trackpad phased magnify + pinch wheel (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PBarPinchState = ^TBarPinchState;
+  TBarPinchState = record
+    MagnifyN: Integer;
+  end;
+
+function OnBarPinchMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PBarPinchState(State)^.MagnifyN);
+  Result := True;
+end;
+
+function BarPinchWindowDragView(State: Pointer): TEl;
+begin
+  Result := LuniRow.Key('bar').Size(300.0, 100.0).WindowDrag
+    .OnMagnify(@OnBarPinchMagnify);
+end;
+
+type
+  PWindowDragBarState = ^TWindowDragBarState;
+  TWindowDragBarState = record
+    PressN: Integer;
+  end;
+
+procedure OnWindowDragBarPress(State: Pointer);
+begin
+  Inc(PWindowDragBarState(State)^.PressN);
+end;
+
+function WindowDragBarView(State: Pointer): TEl;
+begin
+  Result := LuniRow.Key('bar').Size(440.0, 40.0).WindowDrag
+    .OnPress(@OnWindowDragBarPress);
+end;
+
+function BareWindowDragBarView(State: Pointer): TEl;
+begin
+  Result := LuniRow.Key('titlebar').Size(440.0, 44.0).WindowDrag;
+end;
+
+procedure TestTouchWindowDragTapWithinSlopNoPress;
+var
+  St: TWindowDragBarState;
+  RT: TLuniRuntime;
+  Action: TLuniTitlebarAction;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @WindowDragBarView, 440.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 250.0, 20.0, 0.0);
+    Check(not RT.TakeTitlebarAction(Action), 'touch down must defer drag until slop');
+    RT.Touch(1, tpMoved, 254.0, 23.0, 0.02);
+    Check(not RT.TakeTitlebarAction(Action), 'move within slop must not drag');
+    RT.Touch(1, tpEnded, 254.0, 23.0, 0.05);
+    Check(St.PressN = 0, 'window-drag tap end must not synthesize on_press');
+    Check(not RT.Pressing, 'window-drag tap end must release without click');
+    WriteLn('[PASS] Window-drag tap within slop (touch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchWindowDragEndAfterDragNoPress;
+var
+  St: TWindowDragBarState;
+  RT: TLuniRuntime;
+  Action: TLuniTitlebarAction;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @WindowDragBarView, 440.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 250.0, 20.0, 0.0);
+    RT.Touch(1, tpMoved, 260.0, 20.0, 0.02);
+    Check(RT.TakeTitlebarAction(Action) and (Action = luni_runtime.ltaDrag),
+      'crossing slop must emit drag once');
+    RT.Touch(1, tpEnded, 280.0, 30.0, 0.06);
+    Check(St.PressN = 0, 'window-drag lift must not click titlebar');
+    Check(not RT.Pressing, 'window-drag lift must cancel pointer');
+    WriteLn('[PASS] Window-drag end after drag (touch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchWindowDragCancelClearsPress;
+var
+  St: TWindowDragBarState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @WindowDragBarView, 440.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 250.0, 20.0, 0.0);
+    RT.Touch(1, tpCancelled, 250.0, 20.0, 0.02);
+    Check(St.PressN = 0, 'cancelled window-drag must not click');
+    Check(not RT.Pressing, 'cancelled window-drag must clear press');
+    WriteLn('[PASS] Cancelled window-drag releases cleanly (touch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestMouseDeferredWindowDrag;
+var
+  RT: TLuniRuntime;
+  St: Byte;
+  Action: TLuniTitlebarAction;
+begin
+  {$IFDEF UNIX}
+  {$IFNDEF DARWIN}
+  RT := TLuniRuntime.Create(@St, @BareWindowDragBarView, 440.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.PointerDown(250.0, 20.0);
+    Check(not RT.TakeTitlebarAction(Action), 'deferred press must not drag immediately');
+    RT.PointerMove(260.0, 20.0);
+    Check(RT.TakeTitlebarAction(Action) and (Action = luni_runtime.ltaDrag),
+      'motion past threshold must request drag once');
+    RT.PointerUp(260.0, 20.0);
+    WriteLn('[PASS] Mouse deferred bare window-drag (titlebar_press parity)');
+  finally
+    RT.Free;
+  end;
+  {$ENDIF}
+  {$ENDIF}
+end;
+
+procedure TestTouchWindowDragDoubleTap;
+var
+  St: TWindowDragBarState;
+  RT: TLuniRuntime;
+  Action: TLuniTitlebarAction;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @BareWindowDragBarView, 440.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 250.0, 20.0, 0.0);
+    Check(not RT.TakeTitlebarAction(Action), 'first touch down defers drag until slop');
+    RT.Touch(1, tpMoved, 254.0, 23.0, 0.02);
+    Check(not RT.TakeTitlebarAction(Action), 'move within slop must not drag');
+    RT.Touch(1, tpEnded, 254.0, 23.0, 0.05);
+    Check(not RT.TakeTitlebarAction(Action), 'first lift emits no titlebar action');
+    RT.Touch(2, tpStarted, 251.0, 20.0, 0.15);
+    Check(RT.TakeTitlebarAction(Action) and (Action = luni_runtime.ltaDoubleClick),
+      'second tap within interval must double-click titlebar');
+    RT.Touch(2, tpMoved, 270.0, 20.0, 0.17);
+    Check(not RT.TakeTitlebarAction(Action), 'move after double-tap must not also drag');
+    RT.Touch(2, tpEnded, 270.0, 20.0, 0.20);
+    Check(not RT.TakeTitlebarAction(Action), 'double-tap lift must not re-emit');
+    WriteLn('[PASS] Bare window-drag double-tap (touch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestMenuModeIgnoresSecondFingerPinch;
+var
+  St: TPinchLogState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PinchOwnerChartView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Frame(0.6);
+    Check(RT.TouchInMenu, 'long press enters menu touch mode');
+    Check(St.Secondary = 1, 'hold fires secondary press');
+    RT.Touch(2, tpStarted, 200.0, 150.0, 0.61);
+    RT.Touch(2, tpMoved, 240.0, 150.0, 0.62);
+    RT.Touch(2, tpEnded, 240.0, 150.0, 0.63);
+    Check(RT.TouchInMenu, 'second finger must not leave menu mode');
+    RT.Touch(1, tpEnded, 100.0, 150.0, 0.64);
+    RT.Frame(0.0);
+    Check(St.N = 0, 'menu mode ignores second-finger magnify');
+    WriteLn('[PASS] Menu mode ignores second finger (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestWindowDraggingIgnoresSecondFingerPinch;
+var
+  St: TBarPinchState;
+  RT: TLuniRuntime;
+  Action: TLuniTitlebarAction;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @BarPinchWindowDragView, 300.0, 100.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 50.0, 0.0);
+    RT.Touch(1, tpMoved, 120.0, 50.0, 0.02);
+    Check(RT.TakeTitlebarAction(Action) and (Action = luni_runtime.ltaDrag),
+      'crossing slop starts window drag');
+    RT.Touch(2, tpStarted, 200.0, 50.0, 0.03);
+    RT.Touch(2, tpMoved, 250.0, 50.0, 0.04);
+    RT.Touch(2, tpEnded, 250.0, 50.0, 0.05);
+    RT.Touch(1, tpEnded, 120.0, 50.0, 0.06);
+    RT.Frame(0.0);
+    Check(St.MagnifyN = 0, 'window dragging must not hand off to pinch');
+    WriteLn('[PASS] Window dragging ignores second finger (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchPinchLiveOnlySkipsCommits;
+var
+  Rig: TPinchChartRigState;
+  RT: TLuniRuntime;
+  CommitsBefore: Integer;
+begin
+  FillChar(Rig, SizeOf(Rig), 0);
+  Rig.ShowChart := True;
+  Rig.AcceptMagnify := True;
+  Rig.LiveOnly := True;
+  Rig.PinchLiveZoom := 1.0;
+  Rig.LiveZoom := LiveFloatNew(1.0, 0.15);
+  RT := TLuniRuntime.Create(@Rig, @PinchChartRigView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 100.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 160.0, 150.0, 0.01);
+    RT.Frame(1.0 / 60.0);
+    CommitsBefore := RT.ViewCommitCount;
+    RT.Touch(2, tpMoved, 200.0, 150.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    RT.Touch(2, tpMoved, 240.0, 150.0, 0.03);
+    RT.Frame(1.0 / 60.0);
+    Check(RT.ViewCommitCount = CommitsBefore, 'live_only touchscreen pinch skips view commits');
+    Check(Rig.PinchLiveZoom > 1.5, 'live_zoom updated during pinch');
+    RT.CancelPointer;
+    Check(not RT.TouchMagnifyOwnerActive, 'cancel_pointer clears magnify owner');
+    WriteLn('[PASS] Touch pinch live_only + cancel_pointer (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchDragEdgeFieldOnEdgeVsOnDrag;
+var
+  St: TEdgeZoneState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeFieldView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 5.0, 100.0, 0.0);
+    RT.Touch(1, tpMoved, 60.0, 100.0, 0.02);
+    RT.Touch(1, tpEnded, 60.0, 100.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.EdgeFieldN >= 3, 'edge handler saw down/move/up');
+    Check(not St.EdgeFieldBad, 'edge drag always HasEdge Left');
+    Check(St.DragLogN >= 1, 'chart on_drag heard landing');
+    Check(not St.DragEdgeSeen, 'on_drag never HasEdge');
+    WriteLn('[PASS] Drag.Edge on edge_drag only (not on_drag)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PPtrTxShellState = ^TPtrTxShellState;
+  TPtrTxShellState = record
+    Edit: TLuniTextEdit;
+  end;
+
+procedure OnPtrTxBtnPress(State: Pointer; var Tx: TLuniTx);
+begin
+  TxCopy(Tx, 'copied-from-click');
+  TxSetTitle(Tx, 'Clicked Title');
+  TxRequestUrgentFrame(Tx);
+  TxFocusKey(Tx, 'editor');
+end;
+
+function PtrTxShellView(State: Pointer): TEl;
+var
+  S: PPtrTxShellState;
+begin
+  S := State;
+  Result := LuniCol.Size(300.0, 120.0)
+    .Child(LuniEl.Key('btn').Size(120.0, 40.0).OnPressTx(@OnPtrTxBtnPress))
+    .Child(KitTextInput('editor', 'hello', @S^.Edit, False, False, @ShellUrgentNoKey));
+end;
+
+procedure TestPointerDispatchImmediateTxClipboardShell;
+var
+  St: TPtrTxShellState;
+  RT: TLuniRuntime;
+  Title: string;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.Edit := TLuniTextEdit.Create('hello');
+  ClipboardSetUseMemory(True);
+  ClipboardClearMemory;
+  RT := TLuniRuntime.Create(@St, @PtrTxShellView, 300.0, 120.0, DefaultEnv);
+  try
+    RT.SetPointerDispatch(pdImmediate);
+    RT.Frame(0.0);
+    Check(not RT.HasImeArea, 'no ime area before focus');
+    RT.PointerMove(20.0, 20.0);
+    RT.PointerDown(20.0, 20.0);
+    RT.PointerUp(20.0, 20.0);
+    Check(ClipboardReadText = 'copied-from-click', 'TxCopy on pointer press');
+    Check(RT.TakeWindowTitleChange(Title) and (Title = 'Clicked Title'), 'title from click Tx');
+    Check(RT.TakeUrgentFrame, 'urgent frame from click Tx');
+    Check(RT.HasImeArea, 'Tx focus updates ime area before draw');
+    WriteLn('[PASS] Immediate pointer Tx copy/title/urgent/IME (pointer_dispatch_tests)');
+  finally
+    RT.Free;
+    St.Edit.Free;
+  end;
+end;
+
+procedure TestPolledKeysGate;
+var
+  Clicks: Integer;
+  RT: TLuniRuntime;
+  Ctx: TPollGateCtx;
+  Redraw: Boolean;
+begin
+  Clicks := 0;
+  RT := TLuniRuntime.Create(@Clicks, @PollGateView, 100.0, 100.0, DefaultEnv);
+  try
+    RT.SetPointerDispatch(pdBatched);
+    RT.SetKeyboardDispatch(kdImmediate);
+    RT.Frame(0.0);
+    RT.PointerMove(24.0, 24.0);
+    RT.PointerDown(24.0, 24.0);
+    RT.PointerUp(24.0, 24.0);
+    Check(RT.HasInputWaiting, 'batched pointer must keep press queued');
+    Check(Clicks = 0, 'click must not drain before polled-keys handling');
+    Ctx.RT := RT;
+    Ctx.Calls := 0;
+    Redraw := ShouldRedrawAfterPolledKeys(False, True, @PollGateImmediateStep, @Ctx);
+    Check(not Redraw, 'empty fn_key/media_keys poll must not request redraw');
+    Check(Ctx.Calls = 0, 'empty poll must not call immediate dispatch');
+    Check(Clicks = 0, 'queued pointer must not drain on empty key poll');
+    Check(RT.HasInputWaiting, 'pointer queue untouched for normal pacing');
+    Ctx.Calls := 0;
+    Redraw := ShouldRedrawAfterPolledKeys(True, False, @PollGateImmediateStep, @Ctx);
+    Check(Redraw, 'queued keys without event loop still request redraw');
+    Check(Ctx.Calls = 0, 'stop_showing skips immediate dispatch');
+    Ctx.Calls := 0;
+    Redraw := ShouldRedrawAfterPolledKeys(True, True, @PollGateImmediateStep, @Ctx);
+    Check(not Redraw, 'immediate drain suppresses duplicate redraw');
+    Check(Ctx.Calls = 1, 'dispatch_immediate_keyboard runs once');
+    Check(Clicks = 1, 'queued pointer click drained');
+    Check(not RT.HasInputWaiting, 'queue empty after immediate step');
+    Ctx.Calls := 0;
+    Redraw := ShouldRedrawAfterPolledKeys(True, True, @PollGateBatchedStep, @Ctx);
+    Check(Redraw, 'batched hidden step keeps redraw request');
+    Check(Ctx.Calls = 1, 'batched poll still invokes hook');
+    WriteLn('[PASS] Polled keys gate (should_redraw_after_polled_keys)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestKeyboardDispatchImmediateRepeatRelease;
+var
+  St: TKbdRepeatState;
+  RT: TLuniRuntime;
+  Ev: TLuniKeyEvent;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @KbdRepeatView, 200.0, 100.0, DefaultEnv);
+  try
+    RT.SetFocus('root');
+    RT.SetKeyboardDispatch(kdImmediate);
+    RT.Frame(0.0);
+    Ev := Default(TLuniKeyEvent);
+    Ev.Code := lkChar;
+    Ev.Text := 'x';
+    Check(RT.KeyDown(Ev), 'initial press must queue/consume');
+    Check(St.Presses = 1, 'immediate must drain first press');
+    Check(not RT.HasInputWaiting, 'immediate press leaves no queue');
+    RT.Frame(1.0 / 60.0);
+    Check(St.Presses = 1, 'next frame must not redeliver first press');
+    Ev.KeyRepeat := True;
+    Check(RT.KeyDown(Ev), 'repeat press');
+    Check(St.Presses = 2, 'immediate must drain key repeat');
+    RT.Frame(1.0 / 60.0);
+    Check(St.Presses = 2, 'next frame must not redeliver repeat');
+    Ev.KeyRepeat := False;
+    Check(RT.KeyUp(Ev), 'release');
+    Check(St.Releases = 1, 'immediate must drain key up');
+    RT.Frame(1.0 / 60.0);
+    Check((St.Presses = 2) and (St.Releases = 1), 'paced frame must not redeliver keys');
+    WriteLn('[PASS] Immediate keyboard repeat and release (keyboard_dispatch_tests)');
+  finally
+    RT.Free;
+  end;
+end;
+
 procedure TestPointerDispatchEnvParse;
 var
   Mode: TLuniPointerDispatch;
@@ -1833,6 +4410,1643 @@ begin
   end;
 end;
 
+procedure TestPointerDispatchFifoLatestCursor;
+var
+  St: TFifoState;
+  RT: TLuniRuntime;
+  Ev: TLuniKeyEvent;
+  BX, BY: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @FifoOrderView, 200.0, 120.0, DefaultEnv);
+  try
+    RT.SetPointerDispatch(pdImmediate);
+    RT.SetWindowOnKey(@FifoWindowKey);
+    RT.Frame(0.0);
+    Ev := Default(TLuniKeyEvent);
+    Ev.Code := lkReturn;
+    RT.KeyDown(Ev);
+    RT.PointerMove(25.0, 75.0);
+    RT.PointerDown(25.0, 75.0);
+    RT.PointerUp(25.0, 75.0);
+    Check((St.N = 3) and (St.Ev[2] = 'press-b'), 'press must target B after latest cursor position');
+    Check(not RT.StepImmediateInput, 'pointer up already drained FIFO under immediate policy');
+    Check(RT.Find('b', BX, BY), 'element B exists');
+    Check(Abs(BX - 25.0) < 40.0, 'press uses cursor over B not stale hover on A');
+    Check(not RT.HasInputWaiting, 'latest-cursor FIFO leaves no queued input');
+    WriteLn('[PASS] Immediate FIFO uses latest cursor (pointer_dispatch_tests)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PTouchTapState = ^TTouchTapState;
+  TTouchTapState = record
+  Clicks: Integer;
+  end;
+
+procedure TouchTapPress(State: Pointer);
+begin
+  Inc(PTouchTapState(State)^.Clicks);
+end;
+
+function TouchTapView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('btn').Size(120.0, 60.0).OnPress(@TouchTapPress);
+end;
+
+procedure TestTouchTapBatchedDispatch;
+var
+  St: TTouchTapState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchTapView, 200.0, 120.0, DefaultEnv);
+  try
+    RT.SetPointerDispatch(pdBatched);
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 30.0, 20.0, 0.01);
+    Check(not RT.HasInputWaiting, 'Batched touch Started must not queue press edges');
+    Check(St.Clicks = 0, 'Batched touch Started must not deliver press');
+    RT.Touch(1, tpEnded, 30.0, 20.0, 0.02);
+    Check(RT.HasInputWaiting, 'Batched touch must queue press until paced frame');
+    Check(St.Clicks = 0, 'Batched must not drain touch tap before Frame');
+    RT.Frame(1.0 / 60.0);
+    Check(St.Clicks = 1, 'paced frame must drain touch tap');
+    Check(not RT.HasInputWaiting, 'queue empty after batched touch drain');
+    WriteLn('[PASS] Batched touch tap edges');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PTouchHoldState = ^TTouchHoldState;
+  TTouchHoldState = record
+    Taps: Integer;
+    Secondary: Integer;
+  end;
+
+procedure TouchHoldTap(State: Pointer);
+begin
+  Inc(PTouchHoldState(State)^.Taps);
+end;
+
+procedure TouchHoldSecondary(State: Pointer; const Ev: TLuniPointerEvent; var Tx: TLuniTx);
+begin
+  TxLiveOnly(Tx);
+  if (Ev.W > 0.0) and (Ev.H > 0.0) then
+    Inc(PTouchHoldState(State)^.Secondary);
+end;
+
+function TouchHoldView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('btn').Size(120.0, 60.0)
+    .OnPress(@TouchHoldTap)
+    .OnSecondaryPress(@TouchHoldSecondary);
+end;
+
+procedure TestTouchLongPressDirect;
+var
+  St: TTouchHoldState;
+  RT: TLuniRuntime;
+  Due: Double;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchHoldView, 200.0, 120.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 30.0, 20.0, 0.0);
+    Due := RT.TouchHoldDeadline;
+    Check((Due >= 0.45) and (Due <= 0.55), 'DirectTimer hold must arm near 0.5 s deadline');
+    Check(St.Secondary = 0, 'long press must not fire before hold duration');
+    RT.Frame(0.55);
+    Check(St.Secondary = 1, 'Frame past long-press must fire OnSecondaryPress');
+    Check(St.Taps = 0, 'long press must not deliver primary tap on hold fire');
+    RT.Touch(1, tpEnded, 30.0, 20.0, 0.6);
+    Check(St.Taps = 0, 'lift after hold fire must not enqueue tap');
+    Check(not RT.Touching, 'touch Ended clears Touching after hold');
+    WriteLn('[PASS] Touch long-press DirectTimer → OnSecondaryPress');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PTouchListState = ^TTouchListState;
+  TTouchListState = record
+    RowClicks: Integer;
+  end;
+
+procedure TouchListRowPress(State: Pointer);
+begin
+  Inc(PTouchListState(State)^.RowClicks);
+end;
+
+function TouchListView(State: Pointer): TEl;
+var
+  ScrollBox: TEl;
+  I: Integer;
+begin
+  ScrollBox := KitScrollArea('list_scr', 200.0, 120.0, True);
+  for I := 0 to 9 do
+    ScrollBox.Child(LuniEl.Size(180.0, 40.0).OnPress(@TouchListRowPress));
+  Result := LuniCol.Size(220.0, 200.0).Child(ScrollBox);
+end;
+
+function PlainScrollListOnlyView(State: Pointer): TEl;
+var
+  List: TEl;
+  I: Integer;
+begin
+  List := KitScrollArea('list', 300.0, 300.0, True);
+  for I := 0 to 29 do
+    List.Child(LuniEl.Key('r' + IntToStr(I)).WFull.H(40.0).OnPress(@TouchListRowPress));
+  Result := List;
+end;
+
+procedure TestPlainScrollIgnoresSecondFingerKeepsFling;
+var
+  St: TTouchListState;
+  RT: TLuniRuntime;
+  Lifted, Coasted: Single;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @PlainScrollListOnlyView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.ScrollMax('list') > 100.0, 'plain list must scroll');
+    RT.Touch(1, tpStarted, 100.0, 250.0, 0.0);
+    for I := 1 to 4 do
+      RT.Touch(1, tpMoved, 100.0, 250.0 - 20.0 * I, I * 0.01);
+    RT.Touch(2, tpStarted, 200.0, 200.0, 0.045);
+    Check(not RT.TwoFingerGestureActive, 'plain scroll list stays single-finger');
+    RT.Touch(2, tpMoved, 260.0, 120.0, 0.05);
+    RT.Touch(2, tpEnded, 260.0, 120.0, 0.055);
+    Check(not RT.TwoFingerGestureActive, 'second finger never arms pinch without canvas handlers');
+    RT.Touch(1, tpMoved, 100.0, 140.0, 0.06);
+    RT.Touch(1, tpEnded, 100.0, 140.0, 0.065);
+    Lifted := RT.ScrollOffset('list');
+    for I := 1 to 30 do
+      RT.Frame(1.0 / 60.0);
+    Coasted := RT.ScrollOffset('list');
+    Check(Coasted > Lifted + 30.0, 'single-finger pan and fling stay uninterrupted');
+    Check(St.RowClicks = 0, 'no row taps during pan');
+    WriteLn('[PASS] Plain scroll ignores second finger, keeps fling (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PEdgeMultiState = ^TEdgeMultiState;
+  TEdgeMultiState = record
+    EdgeN: Integer;
+    EdgePhases: array[0..7] of TLuniDragPhase;
+    WheelN: Integer;
+    RotateN: Integer;
+  end;
+
+procedure EdgeMultiPushPhase(S: PEdgeMultiState; Phase: TLuniDragPhase);
+begin
+  if S^.EdgeN <= High(S^.EdgePhases) then
+  begin
+    S^.EdgePhases[S^.EdgeN] := Phase;
+    Inc(S^.EdgeN);
+  end;
+end;
+
+procedure OnEdgeMultiRootEdge(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+begin
+  EdgeMultiPushPhase(PEdgeMultiState(State), Drag.Phase);
+end;
+
+function OnEdgeMultiPaneWheel(State: Pointer; const Ev: TLuniWheelEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PEdgeMultiState(State)^.WheelN);
+  Result := True;
+end;
+
+function OnEdgeMultiPaneRotate(State: Pointer; const Ev: TLuniRotateEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PEdgeMultiState(State)^.RotateN);
+  Result := True;
+end;
+
+function EdgeMultiGestureView(State: Pointer): TEl;
+begin
+  Result := LuniCol.Key('root').Size(300.0, 300.0)
+    .OnEdgeDrag(seLeft, 20.0, @OnEdgeMultiRootEdge)
+    .Child(LuniEl.Key('pane').Size(300.0, 300.0)
+      .OnWheel(@OnEdgeMultiPaneWheel).OnRotate(@OnEdgeMultiPaneRotate));
+end;
+
+type
+  PSplitGestureState = ^TSplitGestureState;
+  TSplitGestureState = record
+    OuterWheelN: Integer;
+    InnerMagnifyN: Integer;
+    InnerRotateN: Integer;
+    InnerRotateDegrees: array[0..7] of Single;
+  end;
+
+function OnSplitOuterWheel(State: Pointer; const Ev: TLuniWheelEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PSplitGestureState(State)^.OuterWheelN);
+  Result := True;
+end;
+
+function OnSplitInnerMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PSplitGestureState(State)^.InnerMagnifyN);
+  Result := True;
+end;
+
+function OnSplitInnerRotate(State: Pointer; const Ev: TLuniRotateEvent; var Tx: TLuniTx): Boolean;
+var
+  S: PSplitGestureState;
+  I: Integer;
+begin
+  S := State;
+  I := S^.InnerRotateN;
+  if I <= High(S^.InnerRotateDegrees) then
+    S^.InnerRotateDegrees[I] := Ev.Degrees;
+  Inc(S^.InnerRotateN);
+  Result := True;
+end;
+
+function SplitAncestorGestureView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('outer').Size(300.0, 300.0).OnWheel(@OnSplitOuterWheel)
+    .Child(LuniEl.Key('inner').Absolute(40.0, 40.0).Size(160.0, 160.0)
+      .OnMagnify(@OnSplitInnerMagnify).OnRotate(@OnSplitInnerRotate));
+end;
+
+procedure TestSplitAncestorOwnersPhasedRotate;
+var
+  St: TSplitGestureState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @SplitAncestorGestureView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 80.0, 120.0, 0.0);
+    RT.Touch(2, tpStarted, 160.0, 120.0, 0.01);
+    RT.Touch(2, tpMoved, 210.0, 80.0, 0.02);
+    RT.Touch(2, tpEnded, 210.0, 80.0, 0.03);
+    RT.Touch(1, tpEnded, 80.0, 120.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.OuterWheelN > 0, 'two-finger wheel reaches outer handler');
+    Check(St.InnerMagnifyN > 0, 'pinch reaches inner magnify');
+    Check(St.InnerRotateN > 0, 'twist reaches inner rotate');
+    St.InnerRotateN := 0;
+    RT.RotateEvent(100.0, 100.0, 0.0, gpBegan);
+    RT.RotateEvent(280.0, 280.0, 12.0, gpMoved);
+    RT.RotateEvent(280.0, 280.0, 0.0, gpEnded);
+    RT.RotateEvent(280.0, 280.0, 5.0);
+    RT.RotateEvent(100.0, 100.0, 7.0);
+    RT.Frame(1.0 / 60.0);
+    Check(St.InnerRotateN = 4, 'phased lock + unphased hit-test deliveries');
+    Check(Abs(St.InnerRotateDegrees[1] - 12.0) < 0.01, 'locked owner hears moved degrees');
+    Check(Abs(St.InnerRotateDegrees[3] - 7.0) < 0.01, 'unphased inside inner hears fresh degrees');
+    WriteLn('[PASS] Split ancestor owners + phased rotate (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PEdgePinchState = ^TEdgePinchState;
+  TEdgePinchState = record
+    EdgeN: Integer;
+    EdgePhases: array[0..7] of TLuniDragPhase;
+    EdgeCancelled: array[0..7] of Boolean;
+    MagnifyN: Integer;
+    LastDragUp: Boolean;
+    LastDragCancelled: Boolean;
+  end;
+
+procedure EdgePinchPushEdge(S: PEdgePinchState; Phase: TLuniDragPhase; Cancelled: Boolean);
+var
+  I: Integer;
+begin
+  I := S^.EdgeN;
+  if I <= High(S^.EdgePhases) then
+  begin
+    S^.EdgePhases[I] := Phase;
+    S^.EdgeCancelled[I] := Cancelled;
+    Inc(S^.EdgeN);
+  end;
+end;
+
+procedure OnEdgePinchRootEdge(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+begin
+  EdgePinchPushEdge(PEdgePinchState(State), Drag.Phase, Drag.Cancelled);
+end;
+
+procedure OnEdgePinchChartDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+begin
+  if Drag.Phase = dpUp then
+  begin
+    PEdgePinchState(State)^.LastDragUp := True;
+    PEdgePinchState(State)^.LastDragCancelled := Drag.Cancelled;
+  end;
+end;
+
+function OnEdgePinchChartMagnify(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+begin
+  Inc(PEdgePinchState(State)^.MagnifyN);
+  Result := True;
+end;
+
+function EdgePinchChartView(State: Pointer): TEl;
+begin
+  Result := LuniCol.Key('root').Size(300.0, 300.0)
+    .OnEdgeDrag(seLeft, 20.0, @OnEdgePinchRootEdge)
+    .Child(LuniEl.Key('chart').Size(300.0, 300.0).TouchDragsAtOnce
+      .OnDrag(@OnEdgePinchChartDrag).OnMagnify(@OnEdgePinchChartMagnify));
+end;
+
+procedure TestEdgePinchBeforeSlopCancelsChartDrag;
+var
+  St: TEdgePinchState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgePinchChartView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 8.0, 150.0, 0.0);
+    RT.Touch(2, tpStarted, 108.0, 150.0, 0.01);
+    RT.Touch(2, tpMoved, 148.0, 150.0, 0.02);
+    RT.Touch(2, tpEnded, 148.0, 150.0, 0.03);
+    RT.Touch(1, tpEnded, 8.0, 150.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.EdgeN = 0, 'unclaimed edge candidate must not fire when pinch takes over');
+    Check(St.MagnifyN = 3, 'pinch emits Began, Moved, Ended');
+    Check(St.LastDragUp and St.LastDragCancelled, 'chart drag receives cancelled Up');
+    Check(not RT.Touching, 'touch cleared after both lift');
+    WriteLn('[PASS] Edge band pending + early pinch (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestActiveEdgeIgnoresSecondFingerMagnify;
+var
+  St: TEdgePinchState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgePinchChartView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(10, tpStarted, 8.0, 150.0, 0.10);
+    RT.Touch(10, tpMoved, 30.0, 150.0, 0.11);
+    RT.Touch(11, tpStarted, 130.0, 150.0, 0.12);
+    RT.Touch(11, tpMoved, 190.0, 150.0, 0.13);
+    RT.Touch(11, tpEnded, 190.0, 150.0, 0.14);
+    RT.Touch(10, tpMoved, 80.0, 150.0, 0.15);
+    RT.Touch(10, tpEnded, 80.0, 150.0, 0.16);
+    RT.Frame(1.0 / 60.0);
+    Check(St.MagnifyN = 0, 'active edge drag ignores second finger');
+    Check((St.EdgeN >= 2) and (St.EdgePhases[0] = dpDown) and (not St.EdgeCancelled[0])
+      and (St.EdgePhases[St.EdgeN - 1] = dpUp) and (not St.EdgeCancelled[St.EdgeN - 1]),
+      'edge Down then Up while active');
+    Check(not RT.Touching, 'touch cleared');
+    WriteLn('[PASS] Active edge ignores second-finger magnify (touch_pinch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestEdgeDragVsSecondFingerGesture;
+var
+  St: TEdgeMultiState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @EdgeMultiGestureView, 300.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 8.0, 150.0, 0.0);
+    RT.Touch(1, tpMoved, 30.0, 150.0, 0.01);
+    RT.Touch(2, tpStarted, 130.0, 150.0, 0.02);
+    RT.Touch(2, tpMoved, 130.0, 90.0, 0.03);
+    RT.Touch(2, tpEnded, 130.0, 90.0, 0.04);
+    RT.Touch(1, tpEnded, 80.0, 150.0, 0.05);
+    RT.Frame(1.0 / 60.0);
+    Check((St.WheelN = 0) and (St.RotateN = 0), 'active edge drag ignores second finger');
+    Check((St.EdgeN >= 2) and (St.EdgePhases[0] = dpDown) and (St.EdgePhases[St.EdgeN - 1] = dpUp),
+      'edge drag Down then Up');
+    St.EdgeN := 0;
+    St.WheelN := 0;
+    St.RotateN := 0;
+    RT.Touch(3, tpStarted, 8.0, 150.0, 0.10);
+    RT.Touch(4, tpStarted, 108.0, 150.0, 0.11);
+    RT.Touch(3, tpMoved, 28.0, 150.0, 0.12);
+    RT.Touch(4, tpMoved, 128.0, 110.0, 0.13);
+    RT.Touch(4, tpEnded, 128.0, 110.0, 0.14);
+    RT.Touch(3, tpEnded, 28.0, 150.0, 0.15);
+    RT.Frame(1.0 / 60.0);
+    Check(St.EdgeN = 0, 'pending edge candidate discarded when two-finger takes over');
+    Check((St.WheelN > 0) and (St.RotateN > 0), 'wheel and rotate on pane after early second finger');
+    WriteLn('[PASS] Edge drag vs second-finger wheel/rotate (touch_multi_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PTouchDragState = ^TTouchDragState;
+  TTouchDragState = record
+    LastDx: Single;
+  end;
+
+procedure TouchKnobDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+begin
+  TxLiveOnly(Tx);
+  if Drag.Phase = dpMove then
+    PTouchDragState(State)^.LastDx := Drag.Dx;
+end;
+
+function TouchDragKnobView(State: Pointer): TEl;
+begin
+  Result := LuniCol.Size(200.0, 300.0)
+    .Child(LuniEl.Key('knob').Size(200.0, 40.0).OnDrag(@TouchKnobDrag));
+end;
+
+function TouchDragKnobListView(State: Pointer): TEl;
+var
+  ScrollBox: TEl;
+  I: Integer;
+begin
+  ScrollBox := KitScrollArea('list_scr', 200.0, 120.0, True);
+  for I := 0 to 9 do
+    ScrollBox.Child(LuniEl.Size(180.0, 40.0));
+  Result := LuniCol.Size(200.0, 300.0)
+    .Child(LuniEl.Key('knob').Size(200.0, 40.0).OnDrag(@TouchKnobDrag))
+    .Child(ScrollBox);
+end;
+
+procedure TestTouchSecondFingerIgnoredAndCancelNoTap;
+var
+  St: TTouchListState;
+  RT: TLuniRuntime;
+  SX, SY: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchListView, 220.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.Find('list_scr', SX, SY), 'list_scr findable');
+    RT.Touch(1, tpStarted, SX, SY, 0.0);
+    RT.Touch(2, tpStarted, SX, SY + 40.0, 0.0);
+    RT.Touch(2, tpEnded, SX, SY + 40.0, 0.01);
+    Check(RT.Touching, 'primary finger still active while second finger ignored');
+    RT.Touch(1, tpCancelled, SX, SY, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Check(St.RowClicks = 0, 'cancelled touch must not deliver row OnPress');
+    Check(not RT.Touching, 'cancel clears Touching');
+    WriteLn('[PASS] Second touch finger ignored; cancel delivers no tap');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchDragOnElement;
+var
+  St: TTouchDragState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchDragKnobView, 200.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 20.0, 20.0, 0.0);
+    RT.Touch(1, tpMoved, 60.0, 30.0, 0.01);
+    RT.Touch(1, tpEnded, 60.0, 30.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Check(Abs(St.LastDx - 40.0) < 0.01, 'touch drag on OnDrag must report dx=40');
+    WriteLn('[PASS] Touch drag on element (touch_tests knob parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchDragNotScroll;
+var
+  St: TTouchDragState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchDragKnobListView, 200.0, 300.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.ScrollMax('list_scr') > 0.0, 'list must scroll');
+    RT.Touch(1, tpStarted, 20.0, 20.0, 0.0);
+    RT.Touch(1, tpMoved, 60.0, 30.0, 0.01);
+    RT.Touch(1, tpEnded, 60.0, 30.0, 0.02);
+    RT.Frame(1.0 / 60.0);
+    Check(Abs(St.LastDx - 40.0) < 0.01, 'knob drag must win over scroll viewport');
+    Check(RT.ScrollOffset('list_scr') < 0.01, 'touch drag on knob must not pan list');
+    WriteLn('[PASS] Touch drag does not scroll page behind knob');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchScrollPanHoldNoFling;
+var
+  St: TTouchListState;
+  RT: TLuniRuntime;
+  SX, SY: Single;
+  Lifted, AfterFrames: Single;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchListView, 220.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.Find('list_scr', SX, SY), 'list_scr findable');
+    RT.Touch(1, tpStarted, SX, SY, 0.0);
+    for I := 1 to 5 do
+      RT.Touch(1, tpMoved, SX, SY - I * 10.0, I * 0.01);
+    RT.Touch(1, tpEnded, SX, SY - 50.0, 0.5);
+    RT.Frame(1.0 / 60.0);
+    Lifted := RT.ScrollOffset('list_scr');
+    Check(Lifted >= 40.0, 'slow pan must follow finger before coast check');
+    for I := 1 to 30 do
+      RT.Frame(1.0 / 60.0);
+    AfterFrames := RT.ScrollOffset('list_scr');
+    Check(Abs(AfterFrames - Lifted) < 2.0, 'held still before lift must not fling');
+    Check(St.RowClicks = 0, 'hold-lift pan must not tap rows');
+    WriteLn('[PASS] Touch pan hold still before lift throws nothing (touch_tests)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchScrollPanFling;
+var
+  St: TTouchListState;
+  RT: TLuniRuntime;
+  SX, SY: Single;
+  Lifted, Coasted: Single;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchListView, 220.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.Find('list_scr', SX, SY), 'list_scr findable');
+    Check(RT.ScrollMax('list_scr') > 90.0, 'list must scroll enough for fling');
+    RT.Touch(1, tpStarted, SX, SY, 0.0);
+    for I := 1 to 5 do
+      RT.Touch(1, tpMoved, SX, SY - I * 10.0, I * 0.008);
+    RT.Touch(1, tpEnded, SX, SY - 50.0, 0.042);
+    Check(St.RowClicks = 0, 'fling swipe must not tap rows');
+    Lifted := RT.ScrollOffset('list_scr');
+    Check(Lifted >= 40.0, 'fast swipe must scroll list with finger');
+    for I := 1 to 30 do
+      RT.Frame(1.0 / 60.0);
+    Coasted := RT.ScrollOffset('list_scr');
+    Check(Coasted > Lifted + 15.0, 'touch fling must coast past lift position');
+    WriteLn('[PASS] Touch pan fling on ScrollY (velocity + spring)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PTouchPagerClaimState = ^TTouchPagerClaimState;
+  TTouchPagerClaimState = record
+    PagerDragPhases: Integer;
+    CardTaps: Integer;
+  end;
+
+procedure OnTouchPagerDrag(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+begin
+  Inc(PTouchPagerClaimState(State)^.PagerDragPhases);
+end;
+
+procedure OnTouchCardPress(State: Pointer);
+begin
+  Inc(PTouchPagerClaimState(State)^.CardTaps);
+end;
+
+function TouchPagerClaimView(State: Pointer): TEl;
+begin
+  Result := LuniRow.Key('pager').Size(200.0, 120.0).OnDrag(@OnTouchPagerDrag).ClaimsDragAxis(True)
+    .Child(LuniEl.Key('card').Size(100.0, 120.0).OnPress(@OnTouchCardPress));
+end;
+
+procedure TestTouchHorizontalSwipeClaimsPagerDrag;
+var
+  St: TTouchPagerClaimState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchPagerClaimView, 200.0, 120.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 30.0, 60.0, 0.0);
+    RT.Touch(1, tpMoved, 80.0, 60.0, 0.02);
+    RT.Touch(1, tpEnded, 80.0, 60.0, 0.04);
+    RT.Frame(1.0 / 60.0);
+    Check(St.PagerDragPhases >= 2, 'horizontal touch swipe claims pager drag (claims_drag_axis)');
+    Check(St.CardTaps = 0, 'claimed swipe must not tap card');
+    WriteLn('[PASS] Touch horizontal swipe claims pager drag (claims_drag_axis_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchScrollPanNoTap;
+var
+  St: TTouchListState;
+  RT: TLuniRuntime;
+  SX, SY: Single;
+  OffAfter: Single;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchListView, 220.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.Find('list_scr', SX, SY), 'list_scr findable');
+    Check(RT.ScrollMax('list_scr') > 50.0, 'list_scr must scroll');
+    RT.Touch(1, tpStarted, SX, SY, 0.0);
+    for I := 1 to 5 do
+      RT.Touch(1, tpMoved, SX, SY - I * 10.0, I * 0.01);
+    RT.Touch(1, tpEnded, SX, SY - 50.0, 0.06);
+    RT.Frame(1.0 / 60.0);
+    OffAfter := RT.ScrollOffset('list_scr');
+    Check(OffAfter > 40.0, 'vertical touch pan must scroll list');
+    Check(St.RowClicks = 0, 'pan across list must not fire row OnPress');
+    WriteLn('[PASS] Touch vertical pan on ScrollY (no tap)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchHoldConfirmingTimer;
+var
+  St: TTouchHoldState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchHoldView, 200.0, 120.0, DefaultEnv);
+  try
+    RT.SetTouchHoldPolicy(thpConfirmingTimer);
+    RT.SetPointerDispatch(pdBatched);
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 30.0, 20.0, 0.0);
+    RT.Frame(0.55);
+    Check(St.Secondary = 0, 'ConfirmingTimer must not fire inside rAF tick');
+    Check(not RT.HasInputWaiting, 'confirming hold waits for drained queue');
+    RT.Frame(0.0);
+    Check(St.Secondary = 1, 'confirm after batched drain fires OnSecondaryPress');
+    RT.Touch(1, tpEnded, 30.0, 20.0, 0.6);
+    Check(St.Taps = 0, 'lift after hold must not tap');
+    WriteLn('[PASS] Touch ConfirmingTimer hold after input drain');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchLongPressHostDelay;
+var
+  St: TTouchHoldState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchHoldView, 200.0, 120.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(Abs(RT.TouchLongPress - 0.5) < 1e-9, 'default touch long-press is 0.5 s');
+    RT.SetTouchLongPress(0.4);
+    Check(Abs(RT.TouchLongPress - 0.4) < 1e-9, 'SetTouchLongPress(0.4) must stick');
+    RT.Touch(1, tpStarted, 30.0, 20.0, 0.0);
+    RT.Frame(0.35);
+    Check(St.Secondary = 0, 'must not fire before 400 ms host delay');
+    RT.Frame(0.06);
+    Check(St.Secondary = 1, 'fires at host-supplied 400 ms delay');
+    RT.SetTouchLongPress(0.0);
+    Check(Abs(RT.TouchLongPress - 0.5) < 1e-9, 'invalid delay restores 0.5 s default');
+    WriteLn('[PASS] SetTouchLongPress host delay (Android 400 ms parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchLongPressSlopCancel;
+var
+  St: TTouchHoldState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchHoldView, 200.0, 120.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 30.0, 20.0, 0.0);
+    RT.Touch(1, tpMoved, 50.0, 20.0, 0.1);
+    Check(RT.TouchHoldDeadline < 0.0, 'slop pan must cancel hold wake');
+    RT.Frame(0.55);
+    Check(St.Secondary = 0, 'slop must prevent long-press secondary');
+    RT.Touch(1, tpEnded, 50.0, 20.0, 0.6);
+    RT.Frame(1.0 / 60.0);
+    Check(St.Taps = 1, 'slop pan still allows tap on Ended');
+    Check(St.Secondary = 0, 'slop pan must not fire secondary');
+    WriteLn('[PASS] Touch long-press cancelled past TOUCH_SLOP');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PTouchDblState = ^TTouchDblState;
+  TTouchDblState = record
+    Presses: Integer;
+    Doubles: Integer;
+  end;
+
+procedure DblRowPress(State: Pointer);
+begin
+  Inc(PTouchDblState(State)^.Presses);
+end;
+
+procedure DblRowDouble(State: Pointer; var Tx: TLuniTx);
+begin
+  TxLiveOnly(Tx);
+  Inc(PTouchDblState(State)^.Doubles);
+end;
+
+function DblRowView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('row').Size(140.0, 40.0)
+    .OnPress(@DblRowPress)
+    .OnDoublePress(@DblRowDouble);
+end;
+
+type
+  PExtraBtnState = ^TExtraBtnState;
+  TExtraBtnState = record
+    Secondary: Integer;
+    Middle: Integer;
+    Back: Integer;
+  end;
+
+procedure ExtraBtnBackPressTx(StatePtr: Pointer; var Tx: TLuniTx);
+begin
+  TxLiveOnly(Tx);
+  if Tx.Button = pbBack then Inc(PExtraBtnState(StatePtr)^.Back);
+end;
+
+procedure ExtraBtnSecondary(StatePtr: Pointer; const Ev: TLuniPointerEvent; var Tx: TLuniTx);
+begin
+  TxLiveOnly(Tx);
+  if Ev.W > 0.0 then Inc(PExtraBtnState(StatePtr)^.Secondary);
+end;
+
+procedure ExtraBtnMiddle(StatePtr: Pointer; var Tx: TLuniTx);
+begin
+  TxLiveOnly(Tx);
+  Inc(PExtraBtnState(StatePtr)^.Middle);
+end;
+
+function ExtraButtonsView(StatePtr: Pointer): TEl;
+begin
+  Result := LuniEl.Key('target').Size(160.0, 80.0)
+    .PointerButtons(LuniPointerButtonBit(pbBack))
+    .OnPressTx(@ExtraBtnBackPressTx)
+    .OnSecondaryPress(@ExtraBtnSecondary)
+    .OnMiddlePress(@ExtraBtnMiddle);
+end;
+
+type
+  PImmDragState = ^TImmDragState;
+  TImmDragState = record
+    N: Integer;
+    Phase: array[0..7] of TLuniDragPhase;
+    Dx: array[0..7] of Single;
+    Data: array[0..7] of Single;
+    Focused: Boolean;
+  end;
+
+procedure ImmDragFocus(State: Pointer; Focused: Boolean; var Tx: TLuniTx);
+begin
+  PImmDragState(State)^.Focused := Focused;
+end;
+
+procedure ImmDragLog(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
+var
+  S: PImmDragState;
+begin
+  S := PImmDragState(State);
+  if Drag.Phase = dpDown then
+    Drag.Data := 42.0;
+  if S^.N <= High(S^.Phase) then
+  begin
+    S^.Phase[S^.N] := Drag.Phase;
+    S^.Dx[S^.N] := Drag.Dx;
+    S^.Data[S^.N] := Drag.Data;
+    Inc(S^.N);
+  end;
+end;
+
+function ImmediateDragFocusView(State: Pointer): TEl;
+begin
+  Result := LuniCol.Size(240.0, 140.0)
+    .Child(LuniEl.Key('slider').Size(180.0, 50.0).Focusable(True)
+      .OnFocusChange(@ImmDragFocus)
+      .OnDrag(@ImmDragLog))
+    .Child(LuniEl.Key('plain').Size(180.0, 50.0));
+end;
+
+type
+  PBtnBubbleState = ^TBtnBubbleState;
+  TBtnBubbleState = record
+    N: Integer;
+    Tags: array[0..7] of AnsiString;
+    LeafTakes: Boolean;
+    MidTakes: Boolean;
+  end;
+
+  PAutoScrollBtnState = ^TAutoScrollBtnState;
+  TAutoScrollBtnState = record
+    ConsumeMiddle: Boolean;
+    Heard: Integer;
+  end;
+
+procedure BtnBubbleLog(S: PBtnBubbleState; const Tag: AnsiString);
+begin
+  if S^.N <= High(S^.Tags) then
+  begin
+    S^.Tags[S^.N] := Tag;
+    Inc(S^.N);
+  end;
+end;
+
+function BtnBubbleLeaf(State: Pointer; Btn: TLuniPointerButton; var Tx: TLuniTx): Boolean;
+begin
+  TxLiveOnly(Tx);
+  BtnBubbleLog(PBtnBubbleState(State), 'leaf');
+  Result := PBtnBubbleState(State)^.LeafTakes;
+end;
+
+function BtnBubbleMid(State: Pointer; Btn: TLuniPointerButton; var Tx: TLuniTx): Boolean;
+begin
+  TxLiveOnly(Tx);
+  BtnBubbleLog(PBtnBubbleState(State), 'mid');
+  Result := PBtnBubbleState(State)^.MidTakes;
+end;
+
+function BtnBubbleRoot(State: Pointer; Btn: TLuniPointerButton; var Tx: TLuniTx): Boolean;
+begin
+  TxLiveOnly(Tx);
+  BtnBubbleLog(PBtnBubbleState(State), 'root');
+  Result := False;
+end;
+
+function BtnBubbleView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('root').Size(300.0, 200.0).OnButton(@BtnBubbleRoot)
+    .Child(LuniEl.Key('mid').Size(200.0, 150.0).OnButton(@BtnBubbleMid)
+      .Child(LuniEl.Key('leaf').Size(100.0, 80.0).OnButton(@BtnBubbleLeaf)));
+end;
+
+function AutoScrollBtn(State: Pointer; Btn: TLuniPointerButton; var Tx: TLuniTx): Boolean;
+begin
+  TxLiveOnly(Tx);
+  if Btn = pbMiddle then
+  begin
+    Inc(PAutoScrollBtnState(State)^.Heard);
+    Result := PAutoScrollBtnState(State)^.ConsumeMiddle;
+    Exit;
+  end;
+  Result := False;
+end;
+
+function AutoScrollMiddleView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('root').Size(200.0, 200.0).OnButton(@AutoScrollBtn)
+    .Child(LuniEl.Key('list').Size(200.0, 200.0).ScrollY
+      .Child(LuniEl.Key('body').WFull.H(1000.0)));
+end;
+
+function AutoScrollPlainView(State: Pointer): TEl;
+begin
+  Result := LuniEl.Key('list').Size(200.0, 200.0).ScrollY
+    .Child(LuniEl.Key('body').WFull.H(1000.0));
+end;
+
+procedure TestMiddleAutoscrollScrollAndPanCursor;
+var
+  RT: TLuniRuntime;
+  Dummy: Byte;
+  LX, LY, Off0, Off1: Single;
+  I: Integer;
+begin
+  RT := TLuniRuntime.Create(@Dummy, @AutoScrollPlainView, 200.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.Find('list', LX, LY), 'list findable');
+    Off0 := RT.ScrollOffset('list');
+    RT.PointerDown(LX, LY, pbMiddle);
+    RT.PointerUp(LX, LY, pbMiddle);
+    RT.PointerMove(LX, LY + 70.0);
+    Check(RT.MiddleAutoscrollActive, 'latched autoscroll after middle up in deadzone');
+    Check(RT.ActiveCursor = lcPanSouth, 'pan south cursor while scrolling down');
+    for I := 1 to 90 do
+      RT.Frame(1.0 / 60.0);
+    Off1 := RT.ScrollOffset('list');
+    Check(Off1 > Off0 + 5.0, 'autoscroll must increase ScrollOffset toward pointer');
+    WriteLn('[PASS] Middle autoscroll scroll + pan cursor (autoscroll.rs)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PAutoScrollFeedState = ^TAutoScrollFeedState;
+  TAutoScrollFeedState = record
+    BodyH: Single;
+    Mounted: Boolean;
+  end;
+
+function AutoScrollFeedView(State: Pointer): TEl;
+begin
+  if not PAutoScrollFeedState(State)^.Mounted then
+    Result := LuniEl.Key('empty').Size(200.0, 200.0)
+  else
+    Result := LuniEl.Key('feed').Size(200.0, 200.0).ScrollY
+      .Child(LuniEl.Key('body').WFull.H(PAutoScrollFeedState(State)^.BodyH));
+end;
+
+procedure TestMiddleAutoscrollResumesAfterVirtualPrependAnchor;
+var
+  St: TAutoScrollFeedState;
+  RT: TLuniRuntime;
+  I: Integer;
+  AfterPrepend: Single;
+  MovedUp: Boolean;
+begin
+  St.BodyH := 1600.0;
+  St.Mounted := True;
+  RT := TLuniRuntime.Create(@St, @AutoScrollFeedView, 200.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.SnapScrollYToEnd('feed');
+    RT.Frame(0.0);
+    RT.PointerDown(100.0, 150.0, pbMiddle);
+    RT.PointerUp(100.0, 150.0, pbMiddle);
+    RT.PointerMove(100.0, 30.0);
+    RT.Frame(1.0 / 60.0);
+    Check(RT.MiddleAutoscrollActive, 'autoscroll latched toward pointer above feed');
+    for I := 1 to 300 do
+    begin
+      RT.Frame(1.0 / 60.0);
+      if (RT.ScrollOffset('feed') <= 1.0) and (not RT.MiddleAutoscrollStepArmed) then Break;
+    end;
+    Check(RT.ScrollOffset('feed') <= 1.0, 'autoscroll reaches top of loaded history');
+    Check(not RT.MiddleAutoscrollStepArmed, 'stuck at top arms no wake while waiting');
+    St.BodyH := St.BodyH + 800.0;
+    RT.MarkDirty;
+    RT.Frame(1.0 / 60.0);
+    RT.AnchorScrollYPrepend('feed', 800.0);
+    RT.Frame(1.0 / 60.0);
+    AfterPrepend := RT.ScrollOffset('feed');
+    Check(AfterPrepend > 400.0,
+      'virtual prepend anchor must shift scroll offset down when older rows arrive');
+    Check(RT.MiddleAutoscrollStepArmed, 'layout room must re-arm autoscroll toward pointer');
+    MovedUp := False;
+    for I := 1 to 300 do
+    begin
+      RT.Frame(1.0 / 60.0);
+      if RT.ScrollOffset('feed') < AfterPrepend - 1.0 then MovedUp := True;
+      if (RT.ScrollOffset('feed') <= 1.0) and (not RT.MiddleAutoscrollStepArmed) then Break;
+    end;
+    Check(MovedUp, 'autoscroll resumes scrolling up without pointer movement');
+    WriteLn('[PASS] Middle autoscroll resumes after virtual prepend anchor (autoscroll_tests.rs)');
+  finally
+    RT.Free;
+  end;
+end;
+
+type
+  PVrowsMvpState = ^TVrowsMvpState;
+  TVrowsMvpState = record
+    Keys: TStringArray;
+    Version: QWord;
+    RowH: Single;
+    TightOverscan: Boolean;
+  end;
+
+  PVrowsAppendState = ^TVrowsAppendState;
+  TVrowsAppendState = record
+    Keys: TStringArray;
+    Version: QWord;
+    RowH: Single;
+    AppendOnly: Boolean;
+  end;
+
+var
+  VrowsAppendKeyCalls: Integer;
+
+function VrowsMvpKey(S: Pointer; I: Integer): string;
+begin
+  Result := PVrowsMvpState(S)^.Keys[I];
+end;
+
+function VrowsMvpBuild(S: Pointer; I: Integer): TEl;
+begin
+  Result := LuniEl.Key(VrowsMvpKey(S, I)).WFull.H(PVrowsMvpState(S)^.RowH);
+end;
+
+function VrowsMvpView(S: Pointer): TEl;
+var
+  St: PVrowsMvpState;
+  Rows: TEl;
+begin
+  St := S;
+  Rows := LuniCol.Key('rows').WFull.FlexCol.VirtualRows(Length(St^.Keys), St^.RowH,
+    @VrowsMvpKey, @VrowsMvpBuild).VirtualRowsVersion(St^.Version);
+  if St^.TightOverscan then
+    Rows := Rows.VirtualOverscan(0.5, 0.25);
+  Result := LuniCol.WFull.HFull.Child(
+    LuniEl.Key('scroll').WFull.Grow.ScrollY.Child(Rows));
+end;
+
+function VrowsAppendKey(S: Pointer; I: Integer): string;
+begin
+  Inc(VrowsAppendKeyCalls);
+  Result := PVrowsAppendState(S)^.Keys[I];
+end;
+
+function VrowsAppendBuild(S: Pointer; I: Integer): TEl;
+begin
+  Result := LuniEl.Key(VrowsAppendKey(S, I)).WFull.H(PVrowsAppendState(S)^.RowH);
+end;
+
+function VrowsAppendView(S: Pointer): TEl;
+var
+  St: PVrowsAppendState;
+  Rows: TEl;
+begin
+  St := S;
+  Rows := LuniCol.Key('rows').WFull.FlexCol.VirtualRows(Length(St^.Keys), St^.RowH,
+    @VrowsAppendKey, @VrowsAppendBuild).VirtualRowsVersion(St^.Version);
+  if St^.AppendOnly then
+    Rows := Rows.VirtualRowsAppendOnly;
+  Result := LuniCol.WFull.HFull.Child(
+    LuniEl.Key('scroll').WFull.Grow.ScrollY.Child(Rows));
+end;
+
+procedure TestVirtualRowsTightOverscanMountsFewer;
+var
+  StLo, StHi: TVrowsMvpState;
+  RTLo, RTHi: TLuniRuntime;
+  I: Integer;
+begin
+  StLo.RowH := 36.0;
+  StHi.RowH := 36.0;
+  SetLength(StLo.Keys, 800);
+  SetLength(StHi.Keys, 800);
+  StLo.Version := 1;
+  StHi.Version := 1;
+  StLo.TightOverscan := True;
+  StHi.TightOverscan := False;
+  for I := 0 to High(StLo.Keys) do
+  begin
+    StLo.Keys[I] := 'r' + IntToStr(I);
+    StHi.Keys[I] := StLo.Keys[I];
+  end;
+  RTLo := TLuniRuntime.Create(@StLo, @VrowsMvpView, 400.0, 400.0, DefaultEnv);
+  RTHi := TLuniRuntime.Create(@StHi, @VrowsMvpView, 400.0, 400.0, DefaultEnv);
+  try
+    RTLo.Frame(0.0);
+    RTHi.Frame(0.0);
+    Check(RTLo.VirtualRowsLastMountHigh < RTHi.VirtualRowsLastMountHigh,
+      'virtual_overscan(0.5,0.25) must mount fewer rows than default');
+    WriteLn('[PASS] VirtualOverscan tight window (overscan_tests.rs parity)');
+  finally
+    RTHi.Free;
+    RTLo.Free;
+  end;
+end;
+
+procedure TestVirtualRowsAppendOnlyKeyScanFast;
+var
+  St: TVrowsAppendState;
+  RT: TLuniRuntime;
+  I, CallsBefore: Integer;
+begin
+  VrowsAppendKeyCalls := 0;
+  St.RowH := 20.0;
+  St.Version := 0;
+  St.AppendOnly := True;
+  SetLength(St.Keys, 10000);
+  for I := 0 to High(St.Keys) do
+    St.Keys[I] := 'r' + IntToStr(I);
+  RT := TLuniRuntime.Create(@St, @VrowsAppendView, 300.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    for I := 1 to 8 do
+      RT.Frame(1.0 / 60.0);
+    CallsBefore := VrowsAppendKeyCalls;
+    VrowsAppendKeyCalls := 0;
+    SetLength(St.Keys, Length(St.Keys) + 1);
+    St.Keys[High(St.Keys)] := 'r10000';
+    RT.MarkDirty;
+    RT.Frame(1.0 / 60.0);
+    Check(VrowsAppendKeyCalls < 200,
+      'append_only must not scan all keys on tail grow (virtual_rows_append_tests.rs)');
+    Check(VrowsAppendKeyCalls >= 1, 'append must still read new tail keys');
+    Check(CallsBefore > 1000, 'baseline commit must read full key list once');
+    WriteLn('[PASS] VirtualRowsAppendOnly key-scan fast path (virtual_rows_append_tests.rs)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestVirtualRowsAppendOnlyPreservesScroll;
+var
+  St: TVrowsAppendState;
+  RT: TLuniRuntime;
+  I: Integer;
+  OffBefore, MaxBefore, MaxAfter: Single;
+begin
+  St.RowH := 20.0;
+  St.Version := 0;
+  St.AppendOnly := True;
+  SetLength(St.Keys, 400);
+  for I := 0 to High(St.Keys) do
+    St.Keys[I] := 'r' + IntToStr(I);
+  RT := TLuniRuntime.Create(@St, @VrowsAppendView, 300.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.ScrollToInstantY('scroll', 0.0);
+    RT.Frame(0.0);
+    OffBefore := RT.ScrollOffset('scroll');
+    MaxBefore := RT.ScrollMax('scroll');
+    SetLength(St.Keys, Length(St.Keys) + 5);
+    for I := Length(St.Keys) - 5 to High(St.Keys) do
+      St.Keys[I] := 'r' + IntToStr(I);
+    RT.MarkDirty;
+    RT.Frame(0.0);
+    Check(Abs(RT.ScrollOffset('scroll') - OffBefore) < 1.0,
+      'virtual_rows_append_only must not shift scroll when tail grows');
+    MaxAfter := RT.ScrollMax('scroll');
+    Check(MaxAfter > MaxBefore + 80.0, 'append must extend scrollable range');
+    WriteLn('[PASS] VirtualRowsAppendOnly preserves scroll (virtual_rows_append_tests.rs)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestVirtualRowsMvpMountsWindow;
+var
+  St: TVrowsMvpState;
+  RT: TLuniRuntime;
+  I: Integer;
+  Keys2: TStringArray;
+  MountHigh, OffBefore, OffAfter: Single;
+begin
+  St.RowH := 36.0;
+  SetLength(St.Keys, 2000);
+  for I := 0 to High(St.Keys) do
+    St.Keys[I] := 'r' + IntToStr(I);
+  St.Version := 1;
+  RT := TLuniRuntime.Create(@St, @VrowsMvpView, 400.0, 400.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    MountHigh := RT.VirtualRowsLastMountHigh;
+    Check(MountHigh >= 0, 'virtual_rows must mount at least one row');
+    Check(MountHigh < 80, 'virtual_rows MVP must mount far fewer than 2000 rows');
+    Check(RT.ScrollMax('scroll') > 70000.0, 'fixed estimate scroll max (count * row_h)');
+    RT.ScrollToInstantY('scroll', 10000.0);
+    RT.Frame(0.0);
+    Check(RT.VirtualRowsLastMountHigh > 200, 'scrolled window must mount high indices');
+    RT.ScrollToInstantY('scroll', 10000.0);
+    OffBefore := RT.ScrollOffset('scroll');
+    SetLength(Keys2, Length(St.Keys) + 50);
+    for I := 0 to 49 do
+      Keys2[I] := 'pre' + IntToStr(I);
+    for I := 0 to High(St.Keys) do
+      Keys2[50 + I] := St.Keys[I];
+    St.Keys := Keys2;
+    St.Version := 2;
+    RT.MarkDirty;
+    RT.Frame(0.0);
+    OffAfter := RT.ScrollOffset('scroll');
+    Check(OffAfter >= OffBefore + 50.0 * St.RowH - 2.0,
+      'virtual_rows_version bump + prepend rows anchor scroll (rekey_tests parity)');
+    WriteLn('[PASS] VirtualRows MVP mount window (virtual_rows.rs / virtual_list overscan)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestVirtualPlacesDedupeKeys;
+var
+  Keys: TStringArray;
+  P: TVirtualPlaces;
+  Renamed: array[0..7] of TVirtualRename;
+  RenamedCount: Integer;
+begin
+  SetLength(Keys, 4);
+  Keys[0] := 'a';
+  Keys[1] := 'b';
+  Keys[2] := 'a';
+  Keys[3] := 'a';
+  P := VirtualPlacesFromKeysDeduping(Keys, Renamed, RenamedCount);
+  try
+    Check(RenamedCount = 2, 'virtual_rows key dedupe rename count');
+    Check(Keys[0] = 'a', 'first key kept');
+    Check(Keys[2] = 'a#dup1', 'second duplicate renamed');
+    Check(Keys[3] = 'a#dup2', 'third duplicate renamed');
+    Check(VirtualPlacesGet(P, Keys, 'b') = 1, 'places.get(b)');
+    Check(VirtualPlacesGet(P, Keys, '__absent__') < 0, 'missing key');
+    Check(Round(VirtualAnchorDelta(True, 0.0, 120.0, 100.0)) = 20,
+      'anchor_delta parity (virtual_list.rs)');
+    Check(Round(VirtualScrollOffsetAfterPrepend(180.0, 50.0, 200.0)) = 200,
+      'prepend scroll clamp');
+    WriteLn('[PASS] VirtualPlaces dedupe keys (virtual_list/rekey_tests.rs parity)');
+  finally
+    VirtualPlacesDone(P);
+  end;
+end;
+
+procedure TestMiddleAutoscrollResumesWhenContentGrows;
+var
+  St: TAutoScrollFeedState;
+  RT: TLuniRuntime;
+  I: Integer;
+  Off: Single;
+begin
+  St.BodyH := 600.0;
+  St.Mounted := True;
+  RT := TLuniRuntime.Create(@St, @AutoScrollFeedView, 200.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.PointerDown(100.0, 50.0, pbMiddle);
+    RT.PointerUp(100.0, 50.0, pbMiddle);
+    RT.PointerMove(100.0, 170.0);
+    for I := 1 to 400 do
+    begin
+      RT.Frame(1.0 / 60.0);
+      if (Abs(RT.ScrollOffset('feed') - RT.ScrollMax('feed')) < 1.0) and
+         (not RT.MiddleAutoscrollStepArmed) then Break;
+    end;
+    Off := RT.ScrollOffset('feed');
+    Check(Abs(Off - RT.ScrollMax('feed')) < 2.0, 'autoscroll must reach initial bottom');
+    Check(RT.MiddleAutoscrollActive, 'autoscroll stays latched at bottom');
+    Check(not RT.MiddleAutoscrollStepArmed, 'no autoscroll wake while stuck at end');
+    St.BodyH := 1200.0;
+    RT.MarkDirty;
+    RT.Frame(1.0 / 60.0);
+    Check(RT.MiddleAutoscrollStepArmed, 'layout room must re-arm autoscroll toward pointer');
+    for I := 1 to 400 do
+    begin
+      RT.Frame(1.0 / 60.0);
+      if Abs(RT.ScrollOffset('feed') - RT.ScrollMax('feed')) < 2.0 then Break;
+    end;
+    Check(Abs(RT.ScrollOffset('feed') - RT.ScrollMax('feed')) < 4.0,
+      'autoscroll resumes to new bottom after content grows');
+    WriteLn('[PASS] Middle autoscroll resumes after content append (autoscroll_tests.rs)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestMiddleAutoscrollDeadzoneNoWakeOnGrow;
+var
+  St: TAutoScrollFeedState;
+  RT: TLuniRuntime;
+  I: Integer;
+  OffBefore: Single;
+begin
+  St.BodyH := 600.0;
+  St.Mounted := True;
+  RT := TLuniRuntime.Create(@St, @AutoScrollFeedView, 200.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.PointerDown(100.0, 50.0, pbMiddle);
+    RT.PointerUp(100.0, 50.0, pbMiddle);
+    RT.PointerMove(100.0, 170.0);
+    for I := 1 to 400 do
+    begin
+      RT.Frame(1.0 / 60.0);
+      if Abs(RT.ScrollOffset('feed') - RT.ScrollMax('feed')) < 2.0 then Break;
+    end;
+    St.BodyH := 1200.0;
+    RT.MarkDirty;
+    for I := 1 to 120 do
+      RT.Frame(1.0 / 60.0);
+    Check(Abs(RT.ScrollOffset('feed') - RT.ScrollMax('feed')) < 4.0, 'settle at extended bottom');
+    OffBefore := RT.ScrollOffset('feed');
+    RT.PointerMove(100.0, 55.0);
+    RT.Frame(1.0 / 60.0);
+    St.BodyH := 1600.0;
+    RT.MarkDirty;
+    RT.Frame(1.0 / 60.0);
+    Check(not RT.MiddleAutoscrollStepArmed,
+      'pointer in deadzone must not re-arm on content growth');
+    Check(Abs(RT.ScrollOffset('feed') - OffBefore) < 1.0,
+      'deadzone must hold scroll offset steady');
+    WriteLn('[PASS] Middle autoscroll deadzone ignores layout room (autoscroll_tests.rs)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestMiddleAutoscrollUnmountCancels;
+var
+  St: TAutoScrollFeedState;
+  RT: TLuniRuntime;
+  I: Integer;
+begin
+  St.BodyH := 600.0;
+  St.Mounted := True;
+  RT := TLuniRuntime.Create(@St, @AutoScrollFeedView, 200.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.PointerDown(100.0, 50.0, pbMiddle);
+    RT.PointerUp(100.0, 50.0, pbMiddle);
+    RT.PointerMove(100.0, 170.0);
+    for I := 1 to 400 do
+    begin
+      RT.Frame(1.0 / 60.0);
+      if (Abs(RT.ScrollOffset('feed') - RT.ScrollMax('feed')) < 2.0) and
+         (not RT.MiddleAutoscrollStepArmed) then Break;
+    end;
+    Check(RT.MiddleAutoscrollActive, 'autoscroll active at stuck bottom');
+    RT.PointerMove(100.0, 170.0);
+    St.Mounted := False;
+    RT.MarkDirty;
+    RT.Frame(1.0 / 60.0);
+    Check(not RT.MiddleAutoscrollActive, 'unmounting scroll viewport cancels autoscroll');
+    Check(not RT.MiddleAutoscrollStepArmed, 'no wake after viewport unmount');
+    WriteLn('[PASS] Middle autoscroll cancel on viewport unmount (autoscroll_tests.rs)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestMiddleAutoscrollOnButtonDeclined;
+var
+  St: TAutoScrollBtnState;
+  RT: TLuniRuntime;
+  LX, LY: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.ConsumeMiddle := True;
+  RT := TLuniRuntime.Create(@St, @AutoScrollMiddleView, 200.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.Find('list', LX, LY), 'scroll list findable');
+    RT.PointerDown(LX, LY, pbMiddle);
+    RT.Frame(0.0);
+    Check(St.Heard = 1, 'on_button must hear middle');
+    Check(not RT.MiddleAutoscrollActive, 'consumed middle must not latch autoscroll');
+  finally
+    RT.Free;
+  end;
+  St.ConsumeMiddle := False;
+  St.Heard := 0;
+  RT := TLuniRuntime.Create(@St, @AutoScrollMiddleView, 200.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.PointerDown(LX, LY, pbMiddle);
+    RT.Frame(0.0);
+    Check(St.Heard = 1, 'declined middle still heard once');
+    Check(RT.MiddleAutoscrollActive, 'declined middle latches autoscroll');
+    RT.PointerDown(LX, LY, pbMiddle);
+    RT.PointerUp(LX, LY + 60.0, pbMiddle);
+    RT.Frame(0.0);
+    Check(not RT.MiddleAutoscrollActive,
+      'release past autoscroll radius ends autoscroll (on_button.rs parity)');
+    WriteLn('[PASS] Middle autoscroll on_button declined (autoscroll_tests / on_button.rs)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestOnButtonBubblesInnermostFirst;
+var
+  St: TBtnBubbleState;
+  RT: TLuniRuntime;
+  LX, LY: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  St.MidTakes := True;
+  RT := TLuniRuntime.Create(@St, @BtnBubbleView, 300.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.Find('leaf', LX, LY), 'leaf findable');
+    RT.PointerDown(LX, LY, pbBack);
+    RT.PointerUp(LX, LY, pbBack);
+    RT.Frame(0.0);
+    Check((St.N = 2) and (St.Tags[0] = 'leaf') and (St.Tags[1] = 'mid'),
+      'on_button must bubble leaf then mid when mid consumes');
+    St.N := 0;
+    St.LeafTakes := True;
+    St.MidTakes := False;
+    RT.Frame(0.0);
+    RT.PointerDown(LX, LY, pbForward);
+    RT.PointerUp(LX, LY, pbForward);
+    RT.Frame(0.0);
+    Check((St.N = 1) and (St.Tags[0] = 'leaf'), 'leaf consume stops bubbling');
+    St.N := 0;
+    St.LeafTakes := False;
+    RT.PointerDown(LX, LY, pbForward);
+    RT.PointerUp(LX, LY, pbForward);
+    RT.Frame(0.0);
+    Check((St.N = 3) and (St.Tags[2] = 'root'), 'none consume reaches root');
+    St.N := 0;
+    RT.PointerDown(LX, LY, pbPrimary);
+    RT.PointerUp(LX, LY, pbPrimary);
+    Check(St.N = 0, 'primary must not reach on_button');
+    WriteLn('[PASS] OnButton bubbles innermost-first (on_button.rs parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchHoldHostContextMenu;
+var
+  St: TTouchHoldState;
+  RT: TLuniRuntime;
+  Att: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchHoldView, 200.0, 120.0, DefaultEnv);
+  try
+    RT.SetTouchHoldPolicy(thpHostContextMenu);
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 30.0, 20.0, 0.0);
+    RT.Frame(0.3);
+    Check(St.Secondary = 0, 'host policy must not fire before host/contextmenu');
+    RT.NotifyHostTouchHold;
+    Check(St.Secondary = 1, 'HostHold must fire OnSecondaryPress from Armed');
+    Att := RT.TouchHoldAttempt;
+    Check(not RT.ConfirmTouchHold(Att + 1), 'stale confirm after host fire is ignored');
+    St.Secondary := 0;
+    RT.Touch(1, tpEnded, 30.0, 20.0, 0.35);
+    Check(St.Taps = 0, 'lift after host hold must not tap');
+
+    FillChar(St, SizeOf(St), 0);
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 30.0, 20.0, 0.0);
+    RT.Frame(1.75);
+    Check(St.Secondary = 0, 'tick must enter Confirming not fire directly');
+    Att := RT.TouchHoldAttempt;
+    Check(RT.ConfirmTouchHold(Att), 'matching confirm must fire secondary once');
+    Check(St.Secondary = 1, 'ConfirmHold after host-policy stall');
+    WriteLn('[PASS] Touch HostContextMenu hold + host/confirm paths');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPointerDispatchImmediateFocusDrag;
+var
+  St: TImmDragState;
+  RT: TLuniRuntime;
+  PX, PY: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @ImmediateDragFocusView, 240.0, 140.0, DefaultEnv);
+  try
+    RT.SetPointerDispatch(pdImmediate);
+    RT.Frame(0.0);
+    RT.PointerMove(20.0, 20.0);
+    RT.PointerDown(20.0, 20.0);
+    Check(RT.StepImmediateInput, 'immediate down may drain queued edges');
+    Check(St.Focused, 'focusable slider must focus on pointer down');
+    Check(St.N = 1, 'Drag Down must run on pointer down');
+    Check(St.Phase[0] = dpDown, 'first drag phase must be Down');
+    Check(Abs(St.Data[0] - 42.0) < 0.01, 'Drag Down must seed data');
+    Check(RT.Pressing, 'pointer down must leave pressing true');
+
+    RT.PointerMove(60.0, 20.0);
+    Check(St.N = 1, 'pointer_move alone must not drain drag Move immediately');
+    RT.Frame(1.0 / 60.0);
+    Check(St.N = 2, 'paced frame must deliver drag Move');
+    Check(St.Phase[1] = dpMove, 'second phase must be Move');
+    Check(Abs(St.Dx[1] - 40.0) < 0.01, 'Move dx must reflect paced cursor delta');
+
+    RT.PointerMove(90.0, 20.0);
+    RT.PointerUp(90.0, 20.0);
+    Check(St.N = 4, 'release must flush Move then Up in order');
+    Check((St.Phase[2] = dpMove) and (St.Phase[3] = dpUp), 'final phases Move then Up');
+    Check(Abs(St.Dx[3] - 70.0) < 0.01, 'Up dx must include final cursor');
+    Check(Abs(St.Data[3] - 42.0) < 0.01, 'drag data must stay intact through Up');
+    Check(not RT.Pressing, 'pointer up must clear pressing');
+
+    Check(RT.Find('plain', PX, PY), 'plain findable');
+    RT.PointerMove(PX, PY);
+    RT.PointerDown(PX, PY);
+    Check(RT.StepImmediateInput, 'plain down immediate step');
+    Check(not St.Focused, 'clicking plain non-focusable content must blur slider');
+    WriteLn('[PASS] Immediate pointer preserves focus, capture and drag semantics');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPointerDispatchSecondaryMiddleImmediate;
+var
+  St: TExtraBtnState;
+  RT: TLuniRuntime;
+  TX, TY: Single;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @ExtraButtonsView, 200.0, 100.0, DefaultEnv);
+  try
+    RT.SetPointerDispatch(pdImmediate);
+    RT.Frame(0.0);
+    Check(RT.Find('target', TX, TY), 'target findable');
+    RT.PointerMove(TX, TY);
+    RT.PointerDown(TX, TY, pbSecondary);
+    RT.PointerUp(TX, TY, pbSecondary);
+    Check(St.Secondary = 1, 'immediate secondary up must deliver OnSecondaryPress');
+    RT.PointerDown(TX, TY, pbMiddle);
+    RT.PointerUp(TX, TY, pbMiddle);
+    Check(St.Middle = 1, 'immediate middle up must deliver OnMiddlePress');
+    RT.PointerDown(TX, TY, pbBack);
+    RT.PointerUp(TX, TY, pbBack);
+    Check(St.Back = 1, 'immediate Back up must deliver OnPressTx with pbBack');
+    Check(not RT.HasInputWaiting, 'extra buttons immediate leave no queue');
+    RT.Frame(0.0);
+    Check((St.Secondary = 1) and (St.Middle = 1) and (St.Back = 1), 'next frame must not redeliver');
+    WriteLn('[PASS] Immediate pointer drains secondary, middle and Back (pointer_dispatch_tests)');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestPointerDispatchDoubleClickImmediate;
+var
+  St: TTouchDblState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @DblRowView, 200.0, 100.0, DefaultEnv);
+  try
+    RT.SetPointerDispatch(pdImmediate);
+    RT.Frame(0.0);
+    RT.PointerMove(30.0, 20.0);
+    RT.PointerDown(30.0, 20.0);
+    RT.StepImmediateInput;
+    RT.PointerUp(30.0, 20.0);
+    Check((St.Presses = 1) and (St.Doubles = 0), 'first click: one press, no double');
+    Check(not RT.HasInputWaiting, 'first click immediate leaves no queued input');
+
+    RT.PointerDown(30.0, 20.0);
+    RT.StepImmediateInput;
+    RT.PointerUp(30.0, 20.0);
+    Check((St.Presses = 2) and (St.Doubles = 1), 'second click within interval must double-press');
+    Check(not RT.HasInputWaiting, 'double-click immediate leaves no queued input');
+
+    RT.Frame(0.0);
+    Check((St.Presses = 2) and (St.Doubles = 1), 'next frame must not redeliver clicks');
+    WriteLn('[PASS] Immediate pointer preserves double-click semantics');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestTouchTapImmediateDispatch;
+var
+  St: TTouchTapState;
+  RT: TLuniRuntime;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @TouchTapView, 200.0, 120.0, DefaultEnv);
+  try
+    RT.SetPointerDispatch(pdImmediate);
+    RT.Frame(0.0);
+    RT.Touch(1, tpStarted, 30.0, 20.0, 0.01);
+    Check(not RT.StepImmediateInput, 'touch Started must not drain tap before Ended');
+    Check(St.Clicks = 0, 'touch tap fires on Ended, not Started');
+    RT.Touch(1, tpEnded, 30.0, 20.0, 0.02);
+    Check(RT.StepImmediateInput, 'immediate step must drain touch Ended edges');
+    Check(St.Clicks = 1, 'touch tap Ended drains press before next draw');
+    Check(not RT.HasInputWaiting, 'queue empty after touch tap drain');
+    Check(not RT.Touching, 'touch Ended clears Touching');
+    RT.Frame(0.0);
+    Check(St.Clicks = 1, 'next frame must not redeliver touch tap');
+    WriteLn('[PASS] Immediate touch tap edges (pointer_dispatch_tests parity)');
+  finally
+    RT.Free;
+  end;
+end;
+
 procedure TestPointerDispatchBatchedAndImmediate;
 var
   St: TPDState;
@@ -1906,8 +6120,103 @@ begin
   TestEditFeaturesRichTextAndXdnd;
   TestBackdropBlurGlAndVulkanPipeline;
   TestA11yWaylandAndPlatformMenus;
+  TestKeyboardDispatchEnvParse;
+  TestKeyboardDispatchBatchedAndImmediate;
+  TestKeyboardDispatchImmediateRepeatRelease;
+  TestKeyboardDispatchFifoPointerIme;
+  TestKeyboardDispatchChainedSendKey;
+  TestKeyboardDispatchChainedSendKeyCap;
+  TestKeyboardDispatchShellUrgentImeFocus;
+  TestPolledKeysGate;
+  TestEdgeDragPureGeometry;
+  TestTouchEdgeSwipeDrawerCancelsChart;
+  TestTouchEdgeAlongOrOffEdgeLeavesContent;
+  TestTouchEdgeInnermostHandlerWins;
+  TestPointerDragFromEdgeIsContentNotEdge;
+  TestTouchEdgeBeatsScrollXStrip;
+  TestTouchScrollXPanOnStrip;
+  TestTouchEdgeOverListNoScroll;
+  TestTouchEdgeSwipeCancelled;
+  TestTouchEdgeDragDataAcrossPhases;
+  TestTouchDragEdgeFieldOnEdgeVsOnDrag;
+  TestTouchAtOnceDragAlongEdgeNoHold;
+  TestTwoFingerPinchSpanSlop;
+  TestPinchBelowSlopLifting;
+  TestPinchPostPinchRatcheting;
+  TestPinchOwnerLockOverSibling;
+  TestPinchNearEdgeLocksChartOwner;
+  TestThirdFingerIgnoredDuringPinch;
+  TestCancelledFingerDuringPinch;
+  TestCoincidentCollapsingPinchClampMinSpan;
+  TestPinchListAreaIgnoresSecondFinger;
+  TestPinchInertChartIgnoresSecondFinger;
+  TestPinchModalBlocksSecondFinger;
+  TestNestedDecliningPinchBubblesToOuter;
+  TestDeclinedPinchBeganDropsMovedAndSibling;
+  TestUnmountingPinchOwnerDropsLaterEvents;
+  TestTouchPinchLiveOnlySkipsCommits;
+  TestTrackpadPhasedMagnifyAndPinchWheel;
+  TestMenuModeIgnoresSecondFingerPinch;
+  TestWindowDraggingIgnoresSecondFingerPinch;
+  TestTouchWindowDragTapWithinSlopNoPress;
+  TestTouchWindowDragEndAfterDragNoPress;
+  TestTouchWindowDragCancelClearsPress;
+  TestTouchWindowDragDoubleTap;
+  TestMouseDeferredWindowDrag;
+  TestPinchCancelsActiveDragAndHold;
+  TestPinchStopsTouchPanWithoutFling;
+  TestDecliningTouchWheelNeverScrollsList;
+  TestMagnifyOnlyInScrollListNeverScrollsOuter;
+  TestTouchPanOwnerLocksAllChannelsLiveOnly;
+  TestPlainScrollIgnoresSecondFingerKeepsFling;
+  TestEdgeDragVsSecondFingerGesture;
+  TestEdgePinchBeforeSlopCancelsChartDrag;
+  TestActiveEdgeIgnoresSecondFingerMagnify;
+  TestSplitAncestorOwnersPhasedRotate;
+  TestTwoFingerParallelTouchWheel;
+  TestPinchWheelBeforeMagnifyOnDualMove;
+  TestPinchSymmetricWheelBeganAheadOfMagnify;
+  TestPinchCancelsConfirmingHold;
+  TestPinchTwistFiveDegreesSkipsRotateThenFires;
+  TestRotateBelowMinSpanIgnored;
+  TestRotateWrapAcross180BranchCut;
+  TestPointerDispatchImmediateTxClipboardShell;
   TestPointerDispatchEnvParse;
   TestPointerDispatchBatchedAndImmediate;
   TestPointerDispatchFifoOrder;
+  TestPointerDispatchFifoLatestCursor;
+  TestTouchTapBatchedDispatch;
+  TestTouchTapImmediateDispatch;
+  TestTouchLongPressDirect;
+  TestTouchHorizontalSwipeClaimsPagerDrag;
+  TestTouchScrollPanNoTap;
+  TestTouchScrollPanHoldNoFling;
+  TestTouchScrollPanFling;
+  TestTouchSecondFingerIgnoredAndCancelNoTap;
+  TestTouchDragOnElement;
+  TestTouchDragNotScroll;
+  TestTouchHoldConfirmingTimer;
+  TestTouchHoldHostContextMenu;
+  TestTouchLongPressHostDelay;
+  TestTouchLongPressSlopCancel;
+  TestPointerDispatchDoubleClickImmediate;
+  TestOnButtonBubblesInnermostFirst;
+{$IFDEF DARWIN}
+  WriteLn('[PASS] Middle autoscroll suite skipped (autoscroll disabled on DARWIN)');
+{$ELSE}
+  TestMiddleAutoscrollOnButtonDeclined;
+  TestMiddleAutoscrollScrollAndPanCursor;
+  TestMiddleAutoscrollResumesAfterVirtualPrependAnchor;
+  TestMiddleAutoscrollResumesWhenContentGrows;
+  TestMiddleAutoscrollDeadzoneNoWakeOnGrow;
+  TestMiddleAutoscrollUnmountCancels;
+{$ENDIF}
+  TestVirtualRowsTightOverscanMountsFewer;
+  TestVirtualRowsAppendOnlyPreservesScroll;
+  TestVirtualRowsAppendOnlyKeyScanFast;
+  TestVirtualRowsMvpMountsWindow;
+  TestVirtualPlacesDedupeKeys;
+  TestPointerDispatchImmediateFocusDrag;
+  TestPointerDispatchSecondaryMiddleImmediate;
   WriteLn('ALL LUNI TESTS PASSED');
 end.

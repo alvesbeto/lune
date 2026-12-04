@@ -1,0 +1,6 @@
+Free Pascal Compiler version 3.2.2 [2021/05/16] for x86_64
+Copyright (c) 1993-2021 by Florian Klaempfl and others
+Target OS: Linux for x86-64
+Compiling /tmp/touch_dbg.lpr
+touch_dbg.lpr(3,16) Fatal: Can't find unit luni used by touch_dbg
+Fatal: Compilation aborted

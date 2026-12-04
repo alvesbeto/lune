@@ -53,6 +53,12 @@ type
     ShadowSoft: TColorLuni;
     Edge: TColorLuni;
     KnobShadow: TColorLuni;
+    { OpenCode kit controls (Switch::raised_switch, Button neutral). }
+    Layer04: TColorLuni;
+    TextFaint: TColorLuni;
+    BgAccent: TColorLuni;
+    BgButtonNeutral: TColorLuni;
+    KnobOn: TColorLuni;
   end;
 
 function TextStyleNew(Size, Weight: Single): TLuniTextStyle;
@@ -60,6 +66,7 @@ function TextStyleLinePx(const S: TLuniTextStyle): Single;
 
 function TypeBody: TLuniTextStyle;
 function TypeLabel: TLuniTextStyle;
+function TypeSmall: TLuniTextStyle;
 function TypeSection: TLuniTextStyle;
 function TypeTitle: TLuniTextStyle;
 function TypeMonoCaption: TLuniTextStyle;
@@ -89,6 +96,15 @@ end;
 
 function TypeBody: TLuniTextStyle; begin Result := TextStyleNew(13.0, 400.0); end;
 function TypeLabel: TLuniTextStyle; begin Result := TextStyleNew(12.0, 500.0); end;
+
+function TypeSmall: TLuniTextStyle;
+begin
+  { OpenCode k.ty.small: Inter 11 / 440 / lh 12, tracking 0.05. }
+  Result := TextStyleNew(11.0, 440.0);
+  Result.LineHeight := 12.0;
+  Result.Tracking := 0.05;
+end;
+
 function TypeSection: TLuniTextStyle; begin Result := TextStyleNew(11.5, 600.0); end;
 function TypeTitle: TLuniTextStyle; begin Result := TextStyleNew(13.0, 600.0); end;
 function TypeMonoCaption: TLuniTextStyle; begin Result := TextStyleNew(12.0, 500.0); Result.Family := lfMono; end;
@@ -118,6 +134,11 @@ begin
     Result.ShadowSoft := Oklcha(0.0, 0.0, 0.0, 0.28);
     Result.Edge := Oklcha(0.0, 0.0, 0.0, 0.3);
     Result.KnobShadow := Oklcha(0.0, 0.0, 0.0, 0.3);
+    ColorHex('#5c5c5c', Result.Layer04);
+    ColorHex('#808080', Result.TextFaint);
+    ColorHex('#3b5cf6', Result.BgAccent);
+    ColorHex('#ffffff0f', Result.BgButtonNeutral);
+    ColorHex('#eeeeee', Result.KnobOn);
   end
   else
   begin
@@ -137,6 +158,11 @@ begin
     Result.ShadowSoft := Oklcha(0.2, 0.02, 265.0, 0.07);
     Result.Edge := Oklcha(0.2, 0.02, 265.0, 0.2);
     Result.KnobShadow := Oklcha(0.2, 0.02, 265.0, 0.3);
+    ColorHex('#dbdbdb', Result.Layer04);
+    ColorHex('#808080', Result.TextFaint);
+    ColorHex('#3b5cf6', Result.BgAccent);
+    ColorHex('#ffffffff', Result.BgButtonNeutral);
+    ColorHex('#eeeeee', Result.KnobOn);
   end;
 end;
 

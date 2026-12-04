@@ -1,0 +1,22 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune/src/runtime/input/pointer/claim.rs",
+  "kind" : "fpc-package",
+  "package_name" : "touch_claim_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : false,
+  "end_state" : "replace",
+  "exports" : [
+    {
+      "name" : "touch_drag_claim",
+      "file" : "crates/rune/src/runtime/input/pointer/claim.rs",
+      "note" : "TouchDragClaimResolve parity"
+    }
+  ],
+  "built_at" : "2026-12-03T23:35:38",
+  "gate_passed" : true,
+  "gate_at" : "2026-12-03T23:37:54",
+  "known_diffs" : 0
+}

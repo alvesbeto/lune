@@ -8,16 +8,57 @@ unit luni_tx;
 
 interface
 
-uses
-  luni_motion_spring;
+  uses
+  luni_motion_spring, luni_edge_drag;
+
+const
+  LUNI_TX_MAX_CHAINED_KEYS = 8;
+  { Mirrors runtime::frame::drain::MAX_POLL_ROUNDS (1 initial + 4 follow-ups). }
+  LUNI_MAX_KEY_CHAIN_ROUNDS = 5;
 
 type
+  TLuniKeyCode = (
+    lkUnknown,
+    lkEscape,
+    lkReturn,
+    lkTab,
+    lkBackspace,
+    lkDelete,
+    lkLeft,
+    lkRight,
+    lkUp,
+    lkDown,
+    lkHome,
+    lkEnd,
+    lkPageUp,
+    lkPageDown,
+    lkSpace,
+    lkChar
+  );
+
+  TLuniKeyEvent = record
+    Code: TLuniKeyCode;
+    Text: string;
+    Shift: Boolean;
+    Ctrl: Boolean;
+    Alt: Boolean;
+    KeyRepeat: Boolean;
+  end;
+
   TLuniPointerButton = (
     pbPrimary,
     pbSecondary,
     pbMiddle,
     pbBack,
     pbForward
+  );
+
+  { Mirrors winit / Rune TouchPhase for native touch routing. }
+  TLuniTouchPhase = (
+    tpStarted,
+    tpMoved,
+    tpEnded,
+    tpCancelled
   );
 
   TLuniDragPhase = (
@@ -41,6 +82,16 @@ type
     LiveOnly: Boolean;
     MotionSpring: TSpring;
     HasMotionSpring: Boolean;
+    { Mirrors Rune Tx::focus — stable id form (k:field), applied by runtime after handlers. }
+    HasFocusKey: Boolean;
+    FocusStableId: string;
+    ChainedKeyCount: Integer;
+    ChainedKeys: array[0..LUNI_TX_MAX_CHAINED_KEYS - 1] of TLuniKeyEvent;
+    HasCopyText: Boolean;
+    CopyText: string;
+    HasWindowTitle: Boolean;
+    WindowTitle: string;
+    UrgentFrame: Boolean;
   end;
 
   { Subset of crates/rune::PointerEvent for local pointer/secondary handlers. }
@@ -69,18 +120,39 @@ type
     Clicks: LongWord;
     Cancelled: Boolean;
     Escaped: Boolean;
+    HasEdge: Boolean;
+    Edge: TLuniSwipeEdge;
   end;
 
 procedure TxReset(var Tx: TLuniTx; PressX, PressY: Single; Button: TLuniPointerButton);
+{ Bit mask for opted-in non-primary buttons (Rune PointerButton::bit). Primary is never a bit. }
+function LuniPointerButtonBit(Button: TLuniPointerButton): Word;
 procedure TxInstant(var Tx: TLuniTx);
 procedure TxAnimated(var Tx: TLuniTx);
 procedure TxSettle(var Tx: TLuniTx);
 procedure TxLiveOnly(var Tx: TLuniTx);
 procedure TxSetMotion(var Tx: TLuniTx; const S: TSpring);
+procedure TxFocusKey(var Tx: TLuniTx; const Key: string);
+procedure TxSendKey(var Tx: TLuniTx; const Ev: TLuniKeyEvent);
+procedure TxCopy(var Tx: TLuniTx; const Text: string);
+procedure TxSetTitle(var Tx: TLuniTx; const Title: string);
+procedure TxRequestUrgentFrame(var Tx: TLuniTx);
 function TxSnaps(const Tx: TLuniTx): Boolean;
 procedure MergeCommit(var Base: TLuniCommitKind; const One: TLuniCommitKind);
 
 implementation
+
+function LuniPointerButtonBit(Button: TLuniPointerButton): Word;
+begin
+  case Button of
+    pbMiddle: Result := 1;
+    pbBack: Result := 2;
+    pbForward: Result := 4;
+    pbSecondary: Result := 16;
+  else
+    Result := 0;
+  end;
+end;
 
 procedure TxReset(var Tx: TLuniTx; PressX, PressY: Single; Button: TLuniPointerButton);
 begin
@@ -91,6 +163,47 @@ begin
   Tx.LiveOnly := False;
   Tx.HasMotionSpring := False;
   Tx.MotionSpring := SpringNone;
+  Tx.HasFocusKey := False;
+  Tx.FocusStableId := '';
+  Tx.ChainedKeyCount := 0;
+  Tx.HasCopyText := False;
+  Tx.CopyText := '';
+  Tx.HasWindowTitle := False;
+  Tx.WindowTitle := '';
+  Tx.UrgentFrame := False;
+end;
+
+procedure TxCopy(var Tx: TLuniTx; const Text: string);
+begin
+  Tx.HasCopyText := True;
+  Tx.CopyText := Text;
+end;
+
+procedure TxSetTitle(var Tx: TLuniTx; const Title: string);
+begin
+  Tx.HasWindowTitle := True;
+  Tx.WindowTitle := Title;
+end;
+
+procedure TxRequestUrgentFrame(var Tx: TLuniTx);
+begin
+  Tx.UrgentFrame := True;
+end;
+
+procedure TxSendKey(var Tx: TLuniTx; const Ev: TLuniKeyEvent);
+begin
+  if Tx.ChainedKeyCount >= LUNI_TX_MAX_CHAINED_KEYS then Exit;
+  Tx.ChainedKeys[Tx.ChainedKeyCount] := Ev;
+  Inc(Tx.ChainedKeyCount);
+end;
+
+procedure TxFocusKey(var Tx: TLuniTx; const Key: string);
+begin
+  Tx.HasFocusKey := True;
+  if Key = '' then
+    Tx.FocusStableId := ''
+  else
+    Tx.FocusStableId := 'k:' + Key;
 end;
 
 procedure TxInstant(var Tx: TLuniTx);

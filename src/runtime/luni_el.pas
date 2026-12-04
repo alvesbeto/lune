@@ -9,29 +9,15 @@ unit luni_el;
 interface
 
 uses
-  SysUtils, Classes,
+  SysUtils, Classes, Math,
   luni_core_color, luni_core_tok, luni_core_shape, luni_core_live,
-  luni_motion_spring, luni_taffy, luni_image_place, luni_image, luni_tx;
+  luni_virtual_window,
+  luni_motion_spring, luni_taffy, luni_image_place, luni_image, luni_tx, luni_edit,
+  luni_edge_drag;
 
 type
-  TLuniKeyCode = (
-    lkUnknown,
-    lkEscape,
-    lkReturn,
-    lkTab,
-    lkBackspace,
-    lkDelete,
-    lkLeft,
-    lkRight,
-    lkUp,
-    lkDown,
-    lkHome,
-    lkEnd,
-    lkPageUp,
-    lkPageDown,
-    lkSpace,
-    lkChar
-  );
+  TLuniKeyCode = luni_tx.TLuniKeyCode;
+  TLuniKeyEvent = luni_tx.TLuniKeyEvent;
 
   TLuniCursor = (
     lcDefault,
@@ -41,16 +27,19 @@ type
     lcGrabbing,
     lcResizeEW,
     lcResizeNS,
-    lcNotAllowed
+    lcNotAllowed,
+    lcPanNorth,
+    lcPanSouth,
+    lcPanEast,
+    lcPanWest,
+    lcPanNorthEast,
+    lcPanNorthWest,
+    lcPanSouthEast,
+    lcPanSouthWest,
+    lcPanMiddle,
+    lcPanMiddleHorizontal,
+    lcPanMiddleVertical
   );
-
-  TLuniKeyEvent = record
-    Code: TLuniKeyCode;
-    Text: string;
-    Shift: Boolean;
-    Ctrl: Boolean;
-    Alt: Boolean;
-  end;
 
   TLuniPressProc = procedure(State: Pointer);
   TLuniPressMethod = procedure(State: Pointer) of object;
@@ -61,16 +50,63 @@ type
   TLuniKeyTxMethod = function(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean of object;
   TLuniDragProc = procedure(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx);
   TLuniDragMethod = procedure(State: Pointer; var Drag: TLuniDrag; var Tx: TLuniTx) of object;
+
+  TLuniGesturePhase = (gpBegan, gpMoved, gpEnded);
+
+  TLuniMagnifyEvent = record
+    Phase: TLuniGesturePhase;
+    Delta: Single;
+    X: Single;
+    Y: Single;
+    Wheel: Boolean;
+  end;
+
+  TLuniMagnifyProc = function(State: Pointer; const Ev: TLuniMagnifyEvent; var Tx: TLuniTx): Boolean;
+
+  TLuniWheelEvent = record
+    Phase: TLuniGesturePhase;
+    Dx: Single;
+    Dy: Single;
+    X: Single;
+    Y: Single;
+    Touch: Boolean;
+    Precise: Boolean;
+    Momentum: Boolean;
+    Notch: Boolean;
+  end;
+
+  TLuniWheelProc = function(State: Pointer; const Ev: TLuniWheelEvent; var Tx: TLuniTx): Boolean;
+
+  TLuniRotateEvent = record
+    Phase: TLuniGesturePhase;
+    Degrees: Single;
+    X: Single;
+    Y: Single;
+  end;
+
+  TLuniRotateProc = function(State: Pointer; const Ev: TLuniRotateEvent; var Tx: TLuniTx): Boolean;
+
+  TLuniEdgeDragBinding = record
+    Active: Boolean;
+    BandWidth: Single;
+    Proc: TLuniDragProc;
+  end;
   TLuniFocusChangeProc = procedure(State: Pointer; Focused: Boolean; var Tx: TLuniTx);
   TLuniFocusChangeMethod = procedure(State: Pointer; Focused: Boolean; var Tx: TLuniTx) of object;
   TLuniPointerProc = procedure(State: Pointer; const Ev: TLuniPointerEvent; var Tx: TLuniTx);
   TLuniAnyPressProc = procedure(State: Pointer; Btn: TLuniPointerButton; const Ev: TLuniPointerEvent; var Tx: TLuniTx);
+  TLuniButtonProc = function(State: Pointer; Btn: TLuniPointerButton; var Tx: TLuniTx): Boolean;
   TLuniScrollOffsetProc = procedure(State: Pointer; OffsetY, MaxY: Single; var Tx: TLuniTx);
   TLuniPasteProc = procedure(State: Pointer; const Text: string; var Tx: TLuniTx);
   TLuniFileDropProc = procedure(State: Pointer; const Files: TStringArray; var Tx: TLuniTx);
 
   PLiveFloat = ^TLiveFloat;
   TElKind = (ekBox, ekText, ekImage);
+
+  TEl = class;
+
+  TLuniVirtualRowKeyProc = function(State: Pointer; Index: Integer): string;
+  TLuniVirtualRowBuildProc = function(State: Pointer; Index: Integer): TEl;
 
   TEl = class
   private
@@ -135,6 +171,14 @@ type
     FShape: TShape;
     FClipContent: Boolean;
     FScrollY: Boolean;
+    FScrollX: Boolean;
+    FTouchAtOnce: Boolean;
+    FClaimsDragHoriz: Boolean;
+    FClaimsDragVert: Boolean;
+    FWindowDrag: Boolean;
+    FOnMagnifyProc: TLuniMagnifyProc;
+    FOnWheelProc: TLuniWheelProc;
+    FOnRotateProc: TLuniRotateProc;
     FTextColor: TColorLuni;
     FTextStyle: TLuniTextStyle;
     FPixels: TLuniPixels;
@@ -151,6 +195,7 @@ type
     FOnKeyTxMethod: TLuniKeyTxMethod;
     FOnDragProc: TLuniDragProc;
     FOnDragMethod: TLuniDragMethod;
+    FEdgeDragBindings: array[0..3] of TLuniEdgeDragBinding;
     FOnFocusChangeProc: TLuniFocusChangeProc;
     FOnFocusChangeMethod: TLuniFocusChangeMethod;
     FOnDoublePressProc: TLuniPressTxProc;
@@ -159,6 +204,7 @@ type
     FOnHoverChangeProc: TLuniFocusChangeProc;
     FOnPointerMoveProc: TLuniPointerProc;
     FOnAnyPressProc: TLuniAnyPressProc;
+    FOnButtonProc: TLuniButtonProc;
     FOnScrollOffsetProc: TLuniScrollOffsetProc;
     FOnPasteProc: TLuniPasteProc;
     FOnEscapeProc: TLuniPressTxProc;
@@ -166,6 +212,17 @@ type
     FOnKeyUpProc: TLuniKeyTxProc;
     FBackgroundPress: Boolean;
     FPressOnDown: Boolean;
+    FPointerButtonMask: Word;
+    FTextEditRef: PLuniTextEdit;
+    FHasVirtualRows: Boolean;
+    FVirtualRowCount: Integer;
+    FVirtualEstimate: Single;
+    FVirtualRowsVersion: QWord;
+    FVirtualRowKey: TLuniVirtualRowKeyProc;
+    FVirtualRowBuild: TLuniVirtualRowBuildProc;
+    FVirtualOverscanVp: Single;
+    FVirtualEdgeVp: Single;
+    FVirtualAppendOnly: Boolean;
     FChildren: TFPList;
   public
     constructor Create(AKind: TElKind);
@@ -224,6 +281,7 @@ type
     function BackdropBlur(Sigma: Single; const Tint: TColorLuni): TEl;
     function ClipContent(Enable: Boolean = True): TEl;
     function ScrollY(Enable: Boolean = True): TEl;
+    function ScrollX(Enable: Boolean = True): TEl;
     function Fill(const C: TColorLuni): TEl;
     function HoverFill(const C: TColorLuni): TEl;
     function PressFill(const C: TColorLuni): TEl;
@@ -253,6 +311,13 @@ type
     function OnKeyTx(Handler: TLuniKeyTxMethod): TEl; overload;
     function OnDrag(Handler: TLuniDragProc): TEl; overload;
     function OnDrag(Handler: TLuniDragMethod): TEl; overload;
+    function OnEdgeDrag(Edge: TLuniSwipeEdge; BandWidth: Single; Handler: TLuniDragProc): TEl;
+    function TouchDragsAtOnce: TEl;
+    function ClaimsDragAxis(Horizontal: Boolean): TEl;
+    function WindowDrag(AEnable: Boolean = True): TEl;
+    function OnMagnify(Handler: TLuniMagnifyProc): TEl;
+    function OnWheel(Handler: TLuniWheelProc): TEl;
+    function OnRotate(Handler: TLuniRotateProc): TEl;
     function OnFocusChange(Handler: TLuniFocusChangeProc): TEl; overload;
     function OnFocusChange(Handler: TLuniFocusChangeMethod): TEl; overload;
     function OnDoublePress(Handler: TLuniPressTxProc): TEl;
@@ -261,13 +326,21 @@ type
     function OnHoverChange(Handler: TLuniFocusChangeProc): TEl;
     function OnPointerMove(Handler: TLuniPointerProc): TEl;
     function OnAnyPress(Handler: TLuniAnyPressProc): TEl;
+    function OnButton(Handler: TLuniButtonProc): TEl;
     function OnScrollOffset(Handler: TLuniScrollOffsetProc): TEl;
     function OnPaste(Handler: TLuniPasteProc): TEl;
     function OnEscape(Handler: TLuniPressTxProc): TEl;
     function OnFileDrop(Handler: TLuniFileDropProc): TEl;
     function OnKeyUp(Handler: TLuniKeyTxProc): TEl;
+    function VirtualRows(Count: Integer; Estimate: Single; KeyFn: TLuniVirtualRowKeyProc;
+      BuildFn: TLuniVirtualRowBuildProc): TEl;
+    function VirtualRowsVersion(V: QWord): TEl;
+    function VirtualOverscan(Overscan, Edge: Single): TEl;
+    function VirtualRowsAppendOnly: TEl;
+    function TextEditRef(AEdit: PLuniTextEdit): TEl;
     function OnBackgroundPress(Handler: TLuniPressProc): TEl;
     function OnBackgroundPressTx(Handler: TLuniPressTxProc): TEl;
+    function PointerButtons(AMask: Word): TEl;
     function Child(C: TEl): TEl;
 
     property Kind: TElKind read FKind;
@@ -297,6 +370,8 @@ type
     property CursorKind: TLuniCursor read FCursorKind;
     property TooltipStr: string read FTooltip;
     property BackgroundPress: Boolean read FBackgroundPress;
+    property PointerButtonMask: Word read FPointerButtonMask;
+    property TextEdit: PLuniTextEdit read FTextEditRef;
     property PressOnDownActive: Boolean read FPressOnDown;
     property Style: TCompactStyle read FStyle;
     property FillColor: TColorLuni read FFill;
@@ -343,6 +418,14 @@ type
     property ShapeData: TShape read FShape;
     property IsClipped: Boolean read FClipContent;
     property IsScrollY: Boolean read FScrollY;
+    property IsScrollX: Boolean read FScrollX;
+    property TouchAtOnce: Boolean read FTouchAtOnce;
+    property ClaimsDragHoriz: Boolean read FClaimsDragHoriz;
+    property ClaimsDragVert: Boolean read FClaimsDragVert;
+    property IsWindowDrag: Boolean read FWindowDrag;
+    property OnMagnifyProc: TLuniMagnifyProc read FOnMagnifyProc;
+    property OnWheelProc: TLuniWheelProc read FOnWheelProc;
+    property OnRotateProc: TLuniRotateProc read FOnRotateProc;
     property TextColor: TColorLuni read FTextColor;
     property TextStyle: TLuniTextStyle read FTextStyle;
     property Pixels: TLuniPixels read FPixels;
@@ -359,6 +442,7 @@ type
     property OnKeyTxMethod: TLuniKeyTxMethod read FOnKeyTxMethod;
     property OnDragProc: TLuniDragProc read FOnDragProc;
     property OnDragMethod: TLuniDragMethod read FOnDragMethod;
+    function EdgeDragBinding(Slot: Integer): TLuniEdgeDragBinding;
     property OnFocusChangeProc: TLuniFocusChangeProc read FOnFocusChangeProc;
     property OnFocusChangeMethod: TLuniFocusChangeMethod read FOnFocusChangeMethod;
     property OnDoublePressProc: TLuniPressTxProc read FOnDoublePressProc;
@@ -367,11 +451,21 @@ type
     property OnHoverChangeProc: TLuniFocusChangeProc read FOnHoverChangeProc;
     property OnPointerMoveProc: TLuniPointerProc read FOnPointerMoveProc;
     property OnAnyPressProc: TLuniAnyPressProc read FOnAnyPressProc;
+    property OnButtonProc: TLuniButtonProc read FOnButtonProc;
     property OnScrollOffsetProc: TLuniScrollOffsetProc read FOnScrollOffsetProc;
     property OnPasteProc: TLuniPasteProc read FOnPasteProc;
     property OnEscapeProc: TLuniPressTxProc read FOnEscapeProc;
     property OnFileDropProc: TLuniFileDropProc read FOnFileDropProc;
     property OnKeyUpProc: TLuniKeyTxProc read FOnKeyUpProc;
+    property HasVirtualRows: Boolean read FHasVirtualRows;
+    property VirtualRowCount: Integer read FVirtualRowCount;
+    property VirtualEstimate: Single read FVirtualEstimate;
+    property VirtualRowsVersionVal: QWord read FVirtualRowsVersion;
+    property VirtualRowKeyProc: TLuniVirtualRowKeyProc read FVirtualRowKey;
+    property VirtualRowBuildProc: TLuniVirtualRowBuildProc read FVirtualRowBuild;
+    property VirtualOverscanVp: Single read FVirtualOverscanVp;
+    property VirtualEdgeVp: Single read FVirtualEdgeVp;
+    property VirtualAppendOnly: Boolean read FVirtualAppendOnly;
     function ChildCount: Integer;
     function ChildAt(Idx: Integer): TEl;
   end;
@@ -412,6 +506,16 @@ constructor TEl.Create(AKind: TElKind);
 begin
   inherited Create;
   FKind := AKind;
+  FLiveOpacityPtr := nil;
+  FLiveOffsetXPtr := nil;
+  FLiveOffsetYPtr := nil;
+  FTextEditRef := nil;
+  FVirtualRowKey := nil;
+  FVirtualRowBuild := nil;
+  FHasVirtualRows := False;
+  FVirtualAppendOnly := False;
+  FVirtualOverscanVp := LUNI_VIRTUAL_OVERSCAN_VP;
+  FVirtualEdgeVp := LUNI_VIRTUAL_EDGE_VP;
   FStyle := DefaultCompactStyle;
   FFill := COLOR_TRANSPARENT;
   FHoverFill := COLOR_TRANSPARENT;
@@ -531,6 +635,14 @@ begin
   if Enable then FClipContent := True;
   Result := Self;
 end;
+
+function TEl.ScrollX(Enable: Boolean): TEl;
+begin
+  FScrollX := Enable;
+  if Enable then FClipContent := True;
+  Result := Self;
+end;
+
 function TEl.Fill(const C: TColorLuni): TEl; begin FHasFill := True; FFill := C; Result := Self; end;
 function TEl.HoverFill(const C: TColorLuni): TEl; begin FHasHoverFill := True; FHoverFill := C; Result := Self; end;
 function TEl.PressFill(const C: TColorLuni): TEl; begin FHasPressFill := True; FPressFill := C; Result := Self; end;
@@ -639,6 +751,64 @@ function TEl.OnKeyTx(Handler: TLuniKeyTxProc): TEl; begin FOnKeyTxProc := Handle
 function TEl.OnKeyTx(Handler: TLuniKeyTxMethod): TEl; begin FOnKeyTxMethod := Handler; Result := Self; end;
 function TEl.OnDrag(Handler: TLuniDragProc): TEl; begin FOnDragProc := Handler; Result := Self; end;
 function TEl.OnDrag(Handler: TLuniDragMethod): TEl; begin FOnDragMethod := Handler; Result := Self; end;
+
+function TEl.TouchDragsAtOnce: TEl;
+begin
+  FTouchAtOnce := True;
+  Result := Self;
+end;
+
+function TEl.ClaimsDragAxis(Horizontal: Boolean): TEl;
+begin
+  if Horizontal then
+    FClaimsDragHoriz := True
+  else
+    FClaimsDragVert := True;
+  Result := Self;
+end;
+
+function TEl.WindowDrag(AEnable: Boolean): TEl;
+begin
+  FWindowDrag := AEnable;
+  Result := Self;
+end;
+
+function TEl.OnMagnify(Handler: TLuniMagnifyProc): TEl;
+begin
+  FOnMagnifyProc := Handler;
+  Result := Self;
+end;
+
+function TEl.OnWheel(Handler: TLuniWheelProc): TEl;
+begin
+  FOnWheelProc := Handler;
+  Result := Self;
+end;
+
+function TEl.OnRotate(Handler: TLuniRotateProc): TEl;
+begin
+  FOnRotateProc := Handler;
+  Result := Self;
+end;
+
+function TEl.OnEdgeDrag(Edge: TLuniSwipeEdge; BandWidth: Single; Handler: TLuniDragProc): TEl;
+var
+  I: Integer;
+begin
+  I := SwipeEdgeIndex(Edge);
+  FEdgeDragBindings[I].Active := True;
+  FEdgeDragBindings[I].BandWidth := BandWidth;
+  FEdgeDragBindings[I].Proc := Handler;
+  Result := Self;
+end;
+
+function TEl.EdgeDragBinding(Slot: Integer): TLuniEdgeDragBinding;
+begin
+  if (Slot >= 0) and (Slot <= 3) then
+    Result := FEdgeDragBindings[Slot]
+  else
+    FillChar(Result, SizeOf(Result), 0);
+end;
 function TEl.OnFocusChange(Handler: TLuniFocusChangeProc): TEl;
 begin FOnFocusChangeProc := Handler; Result := Self; end;
 function TEl.OnFocusChange(Handler: TLuniFocusChangeMethod): TEl;
@@ -655,6 +825,9 @@ function TEl.OnPointerMove(Handler: TLuniPointerProc): TEl;
 begin FOnPointerMoveProc := Handler; Result := Self; end;
 function TEl.OnAnyPress(Handler: TLuniAnyPressProc): TEl;
 begin FOnAnyPressProc := Handler; Result := Self; end;
+
+function TEl.OnButton(Handler: TLuniButtonProc): TEl;
+begin FOnButtonProc := Handler; Result := Self; end;
 function TEl.OnScrollOffset(Handler: TLuniScrollOffsetProc): TEl;
 begin FOnScrollOffsetProc := Handler; Result := Self; end;
 function TEl.OnPaste(Handler: TLuniPasteProc): TEl;
@@ -665,11 +838,58 @@ function TEl.OnFileDrop(Handler: TLuniFileDropProc): TEl;
 begin FOnFileDropProc := Handler; Result := Self; end;
 function TEl.OnKeyUp(Handler: TLuniKeyTxProc): TEl;
 begin FOnKeyUpProc := Handler; Result := Self; end;
+
+function TEl.VirtualRows(Count: Integer; Estimate: Single; KeyFn: TLuniVirtualRowKeyProc;
+  BuildFn: TLuniVirtualRowBuildProc): TEl;
+begin
+  FHasVirtualRows := Assigned(KeyFn) and Assigned(BuildFn);
+  FVirtualRowCount := Count;
+  if Estimate < 1.0 then
+    FVirtualEstimate := 1.0
+  else
+    FVirtualEstimate := Estimate;
+  FVirtualRowKey := KeyFn;
+  FVirtualRowBuild := BuildFn;
+  Result := Self;
+end;
+
+function TEl.VirtualRowsVersion(V: QWord): TEl;
+begin
+  FVirtualRowsVersion := V;
+  Result := Self;
+end;
+
+function TEl.VirtualOverscan(Overscan, Edge: Single): TEl;
+var
+  O, E: Single;
+begin
+  if ClampVirtualOverscan(Overscan, Edge, O, E) then
+  begin
+    FVirtualOverscanVp := O;
+    FVirtualEdgeVp := E;
+  end;
+  Result := Self;
+end;
+
+function TEl.VirtualRowsAppendOnly: TEl;
+begin
+  FVirtualAppendOnly := True;
+  Result := Self;
+end;
+
+function TEl.TextEditRef(AEdit: PLuniTextEdit): TEl;
+begin FTextEditRef := AEdit; Result := Self; end;
 function TEl.OnBackgroundPress(Handler: TLuniPressProc): TEl;
 begin FOnPressProc := Handler; FBackgroundPress := True; FFocusable := False; Result := Self; end;
 function TEl.OnBackgroundPressTx(Handler: TLuniPressTxProc): TEl;
 begin FOnPressTxProc := Handler; FBackgroundPress := True; FFocusable := False; Result := Self; end;
 function TEl.PressOnDown: TEl; begin FPressOnDown := True; Result := Self; end;
+
+function TEl.PointerButtons(AMask: Word): TEl;
+begin
+  FPointerButtonMask := FPointerButtonMask or AMask;
+  Result := Self;
+end;
 
 function TEl.Child(C: TEl): TEl;
 begin

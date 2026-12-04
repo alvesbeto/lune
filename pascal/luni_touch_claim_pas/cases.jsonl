@@ -1,0 +1,7 @@
+{"fn":"node_is_proper_ancestor","args":[0,2,-1,0,1],"ok":1}
+{"fn":"node_is_proper_ancestor","args":[0,0,-1,0,1],"ok":0}
+{"fn":"node_is_proper_ancestor","args":[1,2,-1,0,1],"ok":1}
+{"fn":"touch_drag_claim_3","args":[2,1,-1,-1,0,1,0,1,0,0,1,0,0,0,0,0,0,0],"ok":1}
+{"fn":"touch_drag_claim_3","args":[2,1,-1,-1,0,1,1,1,1,1,0,0,0,0,0,0,0,0],"ok":-1}
+{"fn":"touch_drag_claim_3","args":[2,1,1,-1,0,1,0,1,0,1,0,0,0,0,0,0,0,0],"ok":-1}
+{"fn":"touch_drag_claim_3","args":[2,0,-1,-1,0,1,0,1,0,0,0,0,0,1,0,0,0,0,0],"ok":1}

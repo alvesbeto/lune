@@ -1,0 +1,18 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune/src/clipboard/tx.rs",
+  "kind" : "fpc-package",
+  "package_name" : "clipboard_tx_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "exports" : [
+  ],
+  "case_count" : 7,
+  "gate_passed" : true,
+  "known_diffs" : 0,
+  "built_at" : "2026-12-03T21:10:29",
+  "gate_at" : "2026-12-03T21:10:29"
+}

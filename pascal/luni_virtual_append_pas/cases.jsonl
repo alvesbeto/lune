@@ -1,0 +1,11 @@
+{"fn":"probe_count","args":[1],"ok":1}
+{"fn":"probe_count","args":[2],"ok":2}
+{"fn":"probe_count","args":[10],"ok":3}
+{"fn":"probe_count","args":[10000],"ok":3}
+{"fn":"mismatch","keys":["a","b","c"],"live":["a","b","c"],"ok":-1}
+{"fn":"mismatch","keys":["a","b","c"],"live":["a","X","c"],"ok":1}
+{"fn":"try_append","keys":["r0","r1","r2"],"count":5,"ok":5}
+{"fn":"try_append","keys":["r0","r1"],"count":4,"tail":["r2","r3"],"ok":4}
+{"fn":"try_append_dup","keys":["r0","r1"],"count":3,"tail":["r0","r2"],"ok":0}
+{"fn":"try_append_mismatch","keys":["r0","r1"],"count":4,"tail":["r0","x","r2","r3"],"ok":0}
+{"fn":"rebuild_len","count":3,"keys":["a","b","c"],"ok":3}
