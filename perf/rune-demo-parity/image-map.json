@@ -1,0 +1,64 @@
+{
+  "gate": {
+    "min_similarity_pct": 98.0,
+    "max_off_pct": 8.0,
+    "dark_only": true
+  },
+  "kit_gallery_from_side": {
+    "note": "Stories listed in demo/kit/side-*.png; snap uses column pixel size / 2 logical at scale 2",
+    "stories": [
+      "components-card--warning",
+      "ui-button--all-states",
+      "ui-menu--rich",
+      "ui-select--grouped",
+      "ui-text-input--states",
+      "ui-toast--all-examples"
+    ]
+  },
+  "kit_stills": {
+    "kit/index-dark.png": { "luni_scene": "index", "size": "720x1400", "scale": "1", "theme": "dark" },
+    "kit/index-light.png": { "luni_scene": "index", "size": "720x1400", "scale": "1", "theme": "light" },
+    "kit/diff-split-dark.png": {
+      "luni_scene": "rune-diff--custom",
+      "size": "900x620",
+      "scale": "1",
+      "theme": "dark",
+      "rune_id": "rune-diff--custom"
+    },
+    "kit/diff-split-light.png": {
+      "luni_scene": "rune-diff--custom",
+      "size": "900x620",
+      "scale": "1",
+      "theme": "light",
+      "rune_id": "rune-diff--custom"
+    },
+    "kit/diff-unified-dark.png": {
+      "luni_scene": "rune-diff--custom",
+      "size": "900x620",
+      "scale": "1",
+      "theme": "dark",
+      "rune_id": "rune-diff--custom"
+    },
+    "kit/diff-unified-light.png": {
+      "luni_scene": "rune-diff--custom",
+      "size": "900x620",
+      "scale": "1",
+      "theme": "light",
+      "rune_id": "rune-diff--custom"
+    },
+    "kit/markdown-code-dark.png": {
+      "luni_scene": "rune-markdown--basic",
+      "size": "720x480",
+      "scale": "2",
+      "theme": "dark",
+      "rune_id": "rune-markdown--basic"
+    },
+    "kit/markdown-code-light.png": {
+      "luni_scene": "rune-markdown--basic",
+      "size": "720x480",
+      "scale": "2",
+      "theme": "light",
+      "rune_id": "rune-markdown--basic"
+    }
+  }
+}

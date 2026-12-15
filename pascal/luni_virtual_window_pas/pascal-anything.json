@@ -9,6 +9,7 @@
   "enabled" : true,
   "end_state" : "replace",
   "gate_passed" : true,
-  "gate_at" : "2026-12-04T00:15:46",
-  "known_diffs" : 0
+  "gate_at" : "2026-12-10T11:48:52",
+  "known_diffs" : 0,
+  "open_gaps" : 0
 }

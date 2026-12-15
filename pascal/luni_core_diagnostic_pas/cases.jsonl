@@ -1,0 +1,18 @@
+{"fn":"severity_as_str","args":["degraded"],"ok":"degraded"}
+{"fn":"severity_as_str","args":["error"],"ok":"error"}
+{"fn":"severity_as_str","args":["fatal"],"ok":"fatal"}
+{"fn":"subsystem_as_str","args":["gpu"],"ok":"gpu"}
+{"fn":"subsystem_as_str","args":["image"],"ok":"image"}
+{"fn":"code_as_str","args":["gpu_no_adapter"],"ok":"gpu_no_adapter"}
+{"fn":"code_as_str","args":["diagnostics_muted"],"ok":"diagnostics_muted"}
+{"fn":"code_as_str_unique_count","args":[],"ok":13}
+{"fn":"truncate_message","args":["  hello world  ","fallback"],"ok":"hello world"}
+{"fn":"truncate_message","args":["   \n\t  ","fallback"],"ok":"fallback"}
+{"fn":"truncate_message_len","args":["exact512"],"ok":512}
+{"fn":"truncate_message_len","args":["ascii_over"],"ok":512}
+{"fn":"truncate_message_flag","args":["emoji_tail"],"ok":{"max_len":512,"ends_ellipsis":true}}
+{"fn":"dedup_bounded_mute_probe","args":[],"ok":17}
+{"fn":"dedup_other_code_after_mute","args":[],"ok":"emit"}
+{"fn":"emit_probe_hook","args":[],"ok":1}
+{"fn":"emit_no_hook","args":[],"ok":0}
+{"fn":"emit_probe_tap","args":[],"ok":1}

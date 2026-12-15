@@ -10,7 +10,7 @@ interface
 
 uses
   SysUtils, Classes, Math,
-  luni_core_color, luni_image_place, luni_image, luni_text, luni_render_types;
+  luni_core_color, luni_core_blend_mode, luni_image_place, luni_image, luni_text, luni_render_types;
 
 type
   TLuniFramebuffer = record
@@ -111,30 +111,50 @@ begin
   Result := Byte(N);
 end;
 
-procedure BlendPixel(var FB: TLuniFramebuffer; X, Y: Integer; SR, SG, SB, SA: Single); inline;
+procedure BlendPixelPremulMode(var FB: TLuniFramebuffer; X, Y: Integer;
+  const Src, Dst: TPremulRgba; Mode: TBlendMode); inline;
 var
   Idx: Integer;
-  DR, DG, DB, DA, InvA: Single;
-  OutR, OutG, OutB, OutA: Single;
+  OutC: TPremulRgba;
+  InvOutA: Single;
+begin
+  if Src[3] <= 0.0001 then Exit;
+  OutC := BlendPremulUnorm(Mode, Src, Dst);
+  if OutC[3] <= 0.0001 then Exit;
+  Idx := (Y * FB.Width + X) * 4;
+  InvOutA := 1.0 / OutC[3];
+  FB.Pixels[Idx]     := ToByte(SrgbEncode(OutC[0] * InvOutA));
+  FB.Pixels[Idx + 1] := ToByte(SrgbEncode(OutC[1] * InvOutA));
+  FB.Pixels[Idx + 2] := ToByte(SrgbEncode(OutC[2] * InvOutA));
+  FB.Pixels[Idx + 3] := ToByte(OutC[3]);
+end;
+
+procedure ReadFbPremulLinear(const FB: TLuniFramebuffer; X, Y: Integer; out Dst: TPremulRgba); inline;
+var
+  Idx: Integer;
+  DA: Single;
+begin
+  if (X < 0) or (Y < 0) or (X >= FB.Width) or (Y >= FB.Height) then
+  begin
+    Dst := Default(TPremulRgba);
+    Exit;
+  end;
+  Idx := (Y * FB.Width + X) * 4;
+  DA := FB.Pixels[Idx + 3] / 255.0;
+  Dst[0] := SrgbDecode(FB.Pixels[Idx] / 255.0) * DA;
+  Dst[1] := SrgbDecode(FB.Pixels[Idx + 1] / 255.0) * DA;
+  Dst[2] := SrgbDecode(FB.Pixels[Idx + 2] / 255.0) * DA;
+  Dst[3] := DA;
+end;
+
+procedure BlendPixel(var FB: TLuniFramebuffer; X, Y: Integer; SR, SG, SB, SA: Single); inline;
+var
+  Src, Dst: TPremulRgba;
 begin
   if SA <= 0.0001 then Exit;
-  Idx := (Y * FB.Width + X) * 4;
-  DR := SrgbDecode(FB.Pixels[Idx] / 255.0);
-  DG := SrgbDecode(FB.Pixels[Idx + 1] / 255.0);
-  DB := SrgbDecode(FB.Pixels[Idx + 2] / 255.0);
-  DA := FB.Pixels[Idx + 3] / 255.0;
-  InvA := 1.0 - SA;
-  OutR := SR + DR * DA * InvA;
-  OutG := SG + DG * DA * InvA;
-  OutB := SB + DB * DA * InvA;
-  OutA := SA + DA * InvA;
-  if OutA > 0.0001 then
-  begin
-    FB.Pixels[Idx]     := ToByte(SrgbEncode(OutR / OutA));
-    FB.Pixels[Idx + 1] := ToByte(SrgbEncode(OutG / OutA));
-    FB.Pixels[Idx + 2] := ToByte(SrgbEncode(OutB / OutA));
-    FB.Pixels[Idx + 3] := ToByte(OutA);
-  end;
+  Src[0] := SR; Src[1] := SG; Src[2] := SB; Src[3] := SA;
+  ReadFbPremulLinear(FB, X, Y, Dst);
+  BlendPixelPremulMode(FB, X, Y, Src, Dst, bmNormal);
 end;
 
 procedure RasterizeRectOrGradient(var FB: TLuniFramebuffer; const Inst: TLuniInstance; IsGradient: Boolean);
@@ -731,6 +751,8 @@ var
   C00, C10, C01, C11: array[0..3] of Single;
   LayerFB: TLuniFramebuffer;
   Inst: TLuniInstance;
+  LayerMode: TBlendMode;
+  SrcPx, DstPx: TPremulRgba;
 
   procedure ReadLinPremul(const Src: TLuniFramebuffer; QX, QY: Integer; out R, G, B, A: Single); inline;
   var
@@ -760,7 +782,8 @@ begin
     end;
     if KindInt = Ord(lkLayer) then
     begin
-      Opacity := Inst.Params[0];
+      Opacity := InstanceLayerOpacity(Inst);
+      LayerMode := InstanceLayerBlendMode(Inst);
       AngleRad := Inst.Border[1];
       PivotX := Inst.Border[2];
       PivotY := Inst.Border[3];
@@ -782,7 +805,10 @@ begin
               Off := (Y * LayerFB.Width + X) * 4;
               if LayerFB.Pixels[Off + 3] = 0 then Continue;
               ReadLinPremul(LayerFB, X, Y, C00[0], C00[1], C00[2], C00[3]);
-              BlendPixel(FB, X, Y, C00[0] * Opacity, C00[1] * Opacity, C00[2] * Opacity, C00[3] * Opacity);
+              SrcPx[0] := C00[0] * Opacity; SrcPx[1] := C00[1] * Opacity;
+              SrcPx[2] := C00[2] * Opacity; SrcPx[3] := C00[3] * Opacity;
+              ReadFbPremulLinear(FB, X, Y, DstPx);
+              BlendPixelPremulMode(FB, X, Y, SrcPx, DstPx, LayerMode);
             end;
         end
         else
@@ -807,7 +833,11 @@ begin
                 C00[FX] := ((C00[FX] * (1.0 - DX) + C10[FX] * DX) * (1.0 - DY) +
                             (C01[FX] * (1.0 - DX) + C11[FX] * DX) * DY) * Opacity;
               if C00[3] > 0.001 then
-                BlendPixel(FB, X, Y, C00[0], C00[1], C00[2], C00[3]);
+              begin
+                SrcPx[0] := C00[0]; SrcPx[1] := C00[1]; SrcPx[2] := C00[2]; SrcPx[3] := C00[3];
+                ReadFbPremulLinear(FB, X, Y, DstPx);
+                BlendPixelPremulMode(FB, X, Y, SrcPx, DstPx, LayerMode);
+              end;
             end;
         end;
       end;

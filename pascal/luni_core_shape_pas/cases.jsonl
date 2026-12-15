@@ -6,3 +6,6 @@
 {"fn":"parse_svg","args":["M 10 80 A 45 45 0 0 0 125 125 L 125 80 Z"],"ok":{"valid":true,"subpaths":1,"has_pts":true}}
 {"fn":"parse_svg","args":["M 0 0 Q 15 30 30 0 T 60 0"],"ok":{"valid":true,"subpaths":1,"has_pts":true}}
 {"fn":"parse_svg","args":["L 10 10"],"ok":{"valid":false,"subpaths":0,"has_pts":false}}
+{"fn":"parse_svg","args":["M 10 20 L 30 20 H 50 V 60 l -20 10 h -20 v -50 Z"],"ok":{"valid":true,"subpaths":1,"has_pts":true}}
+{"fn":"parse_svg","args":["m 100 100 v 50 h 50 z"],"ok":{"valid":true,"subpaths":1,"has_pts":true}}
+{"fn":"parse_svg","args":["M0 10 C10 0 20 0 30 10 S50 20 60 10"],"ok":{"valid":true,"subpaths":1,"has_pts":true}}

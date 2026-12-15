@@ -12,7 +12,7 @@ interface
 uses
   SysUtils, Classes, Math,
   gl, glext,
-  luni_render_types, luni_staging, luni_image, luni_text;
+  luni_render_types, luni_core_blend_mode, luni_core_diagnostic, luni_staging, luni_image, luni_text;
 
 type
   TLuniGlUberRenderer = class
@@ -37,12 +37,15 @@ type
     FCompLocPivot: GLint;
     FCompLocAngle: GLint;
     FCompLocOpacity: GLint;
+    FCompLocBackdrop: GLint;
+    FCompLocBlendMode: GLint;
     FLastGlyphCount: Integer;
     FLastError: string;
     function CompileShader(ShaderType: GLenum; const Src: AnsiString): GLuint;
     procedure DrawContiguousBatch(const Batch: array of TLuniInstance; Count: LongWord);
     procedure RenderRangeToFbo(ViewportW, ViewportH: Integer; TargetFbo: GLuint;
       const Instances: TLuniInstanceArray; var Idx: Integer);
+    procedure ReportInitDiag(ShaderPath: Boolean; Code: TDiagnosticCode);
   public
     constructor Create;
     destructor Destroy; override;
@@ -349,13 +352,31 @@ begin
   Result :=
     '#version 330 core' + #10 +
     'uniform sampler2D u_layer_tex;' + #10 +
+    'uniform sampler2D u_backdrop_tex;' + #10 +
     'uniform float u_opacity;' + #10 +
+    'uniform int u_blend_mode;' + #10 +
     'in vec2 v_uv;' + #10 +
     'out vec4 frag_color;' + #10 +
+    'vec4 blend_premul(vec4 s, vec4 d, int mode) {' + #10 +
+    '  float inv_sa = 1.0 - s.a;' + #10 +
+    '  float inv_da = 1.0 - d.a;' + #10 +
+    '  if (mode == 0) return s + d * inv_sa;' + #10 +
+    '  if (mode == 1) return min(s + d, vec4(1.0));' + #10 +
+    '  if (mode == 2) return s * d + d * inv_sa;' + #10 +
+    '  if (mode == 3) return s + d * (1.0 - s);' + #10 +
+    '  if (mode == 4) return vec4(min(s.rgb, d.rgb), s.a + d.a * inv_sa);' + #10 +
+    '  if (mode == 5) return vec4(max(s.rgb, d.rgb), s.a + d.a * inv_sa);' + #10 +
+    '  if (mode == 6) return s * inv_da + d;' + #10 +
+    '  if (mode == 7) return s * d.a + d * inv_sa;' + #10 +
+    '  if (mode == 8) return d * inv_sa;' + #10 +
+    '  return s * inv_da + d * inv_sa;' + #10 +
+    '}' + #10 +
     'void main() {' + #10 +
-    '  vec4 c = texture(u_layer_tex, v_uv) * u_opacity;' + #10 +
-    '  if (c.a <= 0.0001) discard;' + #10 +
-    '  frag_color = c;' + #10 +
+    '  vec4 s = texture(u_layer_tex, v_uv) * u_opacity;' + #10 +
+    '  vec4 d = texture(u_backdrop_tex, v_uv);' + #10 +
+    '  if (s.a <= 0.0001 && u_blend_mode != 4) discard;' + #10 +
+    '  vec4 outc = blend_premul(s, d, u_blend_mode);' + #10 +
+    '  frag_color = clamp(outc, 0.0, 1.0);' + #10 +
     '}' + #10;
 end;
 
@@ -412,6 +433,17 @@ begin
   Result := Sh;
 end;
 
+procedure TLuniGlUberRenderer.ReportInitDiag(ShaderPath: Boolean; Code: TDiagnosticCode);
+var
+  Subsys: TDiagnosticSubsystem;
+begin
+  if ShaderPath then
+    Subsys := dssShader
+  else
+    Subsys := dssGpu;
+  EmitDiagnostic(Subsys, dsError, Code, '', FLastError, DiagnosticCodeAsStr(Code));
+end;
+
 function TLuniGlUberRenderer.InitGL: Boolean;
 var
   VS, FS: GLuint;
@@ -422,15 +454,21 @@ begin
   if not Load_GL_VERSION_3_3() then
   begin
     FLastError := 'OpenGL 3.3 Core functions unavailable';
+    ReportInitDiag(False, dcGpuBackendUnavailable);
     Exit(False);
   end;
 
   VS := CompileShader(GL_VERTEX_SHADER, UberVertexShaderSrc);
-  if VS = 0 then Exit(False);
+  if VS = 0 then
+  begin
+    ReportInitDiag(True, dcGpuUncapturedError);
+    Exit(False);
+  end;
   FS := CompileShader(GL_FRAGMENT_SHADER, UberFragmentShaderSrc);
   if FS = 0 then
   begin
     glDeleteShader(VS);
+    ReportInitDiag(True, dcGpuUncapturedError);
     Exit(False);
   end;
 
@@ -445,6 +483,7 @@ begin
   if Status = 0 then
   begin
     FLastError := 'Program link failed';
+    ReportInitDiag(True, dcGpuUncapturedError);
     Exit(False);
   end;
 
@@ -472,6 +511,8 @@ begin
       FCompLocPivot := glGetUniformLocation(FCompProgram, 'u_pivot');
       FCompLocAngle := glGetUniformLocation(FCompProgram, 'u_angle');
       FCompLocOpacity := glGetUniformLocation(FCompProgram, 'u_opacity');
+      FCompLocBackdrop := glGetUniformLocation(FCompProgram, 'u_backdrop_tex');
+      FCompLocBlendMode := glGetUniformLocation(FCompProgram, 'u_blend_mode');
     end
     else
       glDeleteShader(VS);
@@ -538,13 +579,23 @@ begin
   glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, Count);
 end;
 
+procedure BlitColorToTexture(SrcFbo, DstFbo, Tex: GLuint; ViewportW, ViewportH: Integer);
+begin
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, DstFbo);
+  glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, Tex, 0);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, SrcFbo);
+  glBlitFramebuffer(0, 0, ViewportW, ViewportH, 0, 0, ViewportW, ViewportH, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+end;
+
 procedure TLuniGlUberRenderer.RenderRangeToFbo(ViewportW, ViewportH: Integer; TargetFbo: GLuint;
   const Instances: TLuniInstanceArray; var Idx: Integer);
 var
   Batch: array of TLuniInstance;
   BatchCount, KindInt: Integer;
-  LayerFbo, LayerTex: GLuint;
+  LayerFbo, LayerTex, BackdropTex, BackdropFbo: GLuint;
   LayerInst: TLuniInstance;
+  LayerOpacity: Single;
+  LayerMode: TBlendMode;
 begin
   SetLength(Batch, 0);
   BatchCount := 0;
@@ -588,19 +639,41 @@ begin
 
       glBindFramebuffer(GL_FRAMEBUFFER, TargetFbo);
       glViewport(0, 0, ViewportW, ViewportH);
-      if (FCompProgram <> 0) and (LayerInst.Params[0] > 0.001) then
+      LayerOpacity := InstanceLayerOpacity(LayerInst);
+      LayerMode := InstanceLayerBlendMode(LayerInst);
+      if (FCompProgram <> 0) and (LayerOpacity > 0.001) then
       begin
+        BackdropTex := 0;
+        BackdropFbo := 0;
+        glGenTextures(1, @BackdropTex);
+        glBindTexture(GL_TEXTURE_2D, BackdropTex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ViewportW, ViewportH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nil);
+        glGenFramebuffers(1, @BackdropFbo);
+        BlitColorToTexture(TargetFbo, BackdropFbo, BackdropTex, ViewportW, ViewportH);
+
+        glDisable(GL_BLEND);
         glUseProgram(FCompProgram);
         glUniform2f(FCompLocViewport, ViewportW, ViewportH);
         glUniform1i(FCompLocTex, 0);
+        glUniform1i(FCompLocBackdrop, 1);
         glUniform4f(FCompLocRect, LayerInst.Rect[0], LayerInst.Rect[1], LayerInst.Rect[2], LayerInst.Rect[3]);
         glUniform2f(FCompLocPivot, LayerInst.Border[2], LayerInst.Border[3]);
         glUniform1f(FCompLocAngle, LayerInst.Border[1]);
-        glUniform1f(FCompLocOpacity, LayerInst.Params[0]);
+        glUniform1f(FCompLocOpacity, LayerOpacity);
+        glUniform1i(FCompLocBlendMode, Integer(BlendModeAsU8(LayerMode)));
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, LayerTex);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, BackdropTex);
         glBindVertexArray(FCompVao);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+        glDeleteFramebuffers(1, @BackdropFbo);
+        glDeleteTextures(1, @BackdropTex);
       end;
 
       glDeleteFramebuffers(1, @LayerFbo);

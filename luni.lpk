@@ -33,21 +33,85 @@
         <UnitName Value="luni_core_machine"/>
       </Item3>
       <Item4>
-        <Filename Value="src/core/luni_core_shape.pas"/>
-        <UnitName Value="luni_core_shape"/>
+        <Filename Value="src/core/luni_core_diagnostic.pas"/>
+        <UnitName Value="luni_core_diagnostic"/>
       </Item4>
       <Item5>
-        <Filename Value="src/core/luni_core_live.pas"/>
-        <UnitName Value="luni_core_live"/>
+        <Filename Value="src/core/luni_core_dirs.pas"/>
+        <UnitName Value="luni_core_dirs"/>
       </Item5>
       <Item6>
+        <Filename Value="src/core/luni_core_time.pas"/>
+        <UnitName Value="luni_core_time"/>
+      </Item6>
+      <Item6b>
+        <Filename Value="src/core/luni_core_time_local.pas"/>
+        <UnitName Value="luni_core_time_local"/>
+      </Item6b>
+      <Item7>
+        <Filename Value="src/core/luni_core_shape.pas"/>
+        <UnitName Value="luni_core_shape"/>
+      </Item7>
+      <Item7a>
+        <Filename Value="src/core/luni_stroke_tri.pas"/>
+        <UnitName Value="luni_stroke_tri"/>
+      </Item7a>
+      <Item7b>
+        <Filename Value="src/core/luni_stroke_expand.pas"/>
+        <UnitName Value="luni_stroke_expand"/>
+      </Item7b>
+      <Item7c>
+        <Filename Value="src/core/luni_core_stroke.pas"/>
+        <UnitName Value="luni_core_stroke"/>
+      </Item7c>
+      <Item7d>
+        <Filename Value="src/core/luni_core_cold.pas"/>
+        <UnitName Value="luni_core_cold"/>
+      </Item7d>
+      <Item7e>
+        <Filename Value="src/core/luni_core_env.pas"/>
+        <UnitName Value="luni_core_env"/>
+      </Item7e>
+      <Item8>
+        <Filename Value="src/core/luni_core_live.pas"/>
+        <UnitName Value="luni_core_live"/>
+      </Item8>
+      <Item8g>
+        <Filename Value="src/core/luni_core_growth.pas"/>
+        <UnitName Value="luni_core_growth"/>
+      </Item8g>
+      <Item8gp>
+        <Filename Value="src/core/luni_core_growth_pace.pas"/>
+        <UnitName Value="luni_core_growth_pace"/>
+      </Item8gp>
+      <Item8gw>
+        <Filename Value="src/core/luni_core_growth_walk.pas"/>
+        <UnitName Value="luni_core_growth_walk"/>
+      </Item8gw>
+      <Item8t>
+        <Filename Value="src/core/luni_core_theme.pas"/>
+        <UnitName Value="luni_core_theme"/>
+      </Item8t>
+      <Item8k>
+        <Filename Value="src/core/luni_core_task.pas"/>
+        <UnitName Value="luni_core_task"/>
+      </Item8k>
+      <Item8m>
+        <Filename Value="src/core/luni_core_marks.pas"/>
+        <UnitName Value="luni_core_marks"/>
+      </Item8m>
+      <Item8l>
+        <Filename Value="src/core/luni_core_latest.pas"/>
+        <UnitName Value="luni_core_latest"/>
+      </Item8l>
+      <Item9>
         <Filename Value="src/core/luni_core_tok.pas"/>
         <UnitName Value="luni_core_tok"/>
-      </Item6>
-      <Item7>
+      </Item9>
+      <Item10>
         <Filename Value="src/motion/luni_motion_easing.pas"/>
         <UnitName Value="luni_motion_easing"/>
-      </Item7>
+      </Item10>
       <Item8>
         <Filename Value="src/motion/luni_motion_gesture.pas"/>
         <UnitName Value="luni_motion_gesture"/>
@@ -124,6 +188,10 @@
         <Filename Value="src/runtime/luni_el.pas"/>
         <UnitName Value="luni_el"/>
       </Item26>
+      <Item27g>
+        <Filename Value="src/runtime/luni_runtime_growth.pas"/>
+        <UnitName Value="luni_runtime_growth"/>
+      </Item27g>
       <Item27>
         <Filename Value="src/runtime/luni_runtime.pas"/>
         <UnitName Value="luni_runtime"/>

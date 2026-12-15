@@ -1,0 +1,8 @@
+{"fn":"tau_rate","args":[],"ok":0.5}
+{"fn":"c_base","args":[],"ok":7.5}
+{"fn":"v_max","args":[],"ok":960.0}
+{"fn":"climb_speed","args":[20.0,90.0],"ok":149.0374755859375}
+{"fn":"climb_speed","args":[5.0,90.0],"ok":58.1685791015625}
+{"fn":"steady_climb_no_chatter","args":[],"ok":true}
+{"fn":"climb_noop_on_rest","args":[],"ok":true}
+{"fn":"streaming_starts_climbing","args":[],"ok":true}

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Snap Luni + Rune kit-gallery scenes and report RGB similarity (Rune kit-diff metric)."""
+"""Snap Luni (OpenGL GLX) + Rune (WGPU GL) kit-gallery scenes; RGB parity on content bbox.
+
+This compares two *live* binaries. It does NOT use committed stills under ../rune/demo/.
+For goldens in rune/demo (115 PNGs, kit/side-* columns, example stills), run:
+  python3 scripts/luni-rune-demo-parity.py --compare
+"""
 from __future__ import annotations
 
 import argparse
@@ -21,22 +26,35 @@ RUNE = Path(os.environ.get("RUNE_KIT_GALLERY", ROOT.parent / "rune/target/releas
 LUNI = Path(os.environ.get("LUNI_KIT_GALLERY", ROOT / "bin/kit_gallery"))
 OUT = ROOT / "perf" / "kit-gallery-parity"
 BASELINE = OUT / "baseline.json"
+SCENES_MANIFEST = OUT / "scenes.json"
 
-SCENES = [
-    ("ui-switch--basic", "720x300"),
-    ("ui-checkbox--basic", "720x300"),
-    ("components-progress--basic", "720x360"),
-    ("ui-segmented-control--basic", "720x300"),
-    ("ui-badge--basic", "720x300"),
-    ("ui-button--playground", "720x300"),
-    ("ui-accordion--basic", "720x400"),
-    ("ui-text-input--playground", "720x360"),
-]
+
+def list_scenes(binary: Path) -> set[str]:
+    proc = subprocess.run(
+        [str(binary), "--list-scenes"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return {ln.strip() for ln in proc.stdout.splitlines() if ln.strip()}
+
+
+def load_scene_specs() -> list[dict]:
+    data = json.loads(SCENES_MANIFEST.read_text())
+    default = data.get("default_size", "720x480")
+    specs: list[dict] = []
+    for entry in data["scenes"]:
+        spec = dict(entry)
+        spec.setdefault("size", default)
+        spec.setdefault("rune_id", spec["id"])
+        spec.setdefault("luni_id", spec["id"])
+        specs.append(spec)
+    return specs
 
 
 def snap_rune(scene: str, size: str, path: Path) -> None:
     env = os.environ.copy()
-    # Linux CI/agents often lack a Vulkan GPU; GLES lavapipe works reliably.
     env.setdefault("WGPU_BACKEND", "gl")
     env.setdefault("VK_ICD_FILENAMES", "/usr/share/vulkan/icd.d/lvp_icd.json")
     subprocess.run(
@@ -62,7 +80,8 @@ def snap_rune(scene: str, size: str, path: Path) -> None:
 
 def snap_luni(scene: str, size: str, path: Path) -> None:
     env = os.environ.copy()
-    # GLX pbuffer + TLuniGlUberRenderer (not luni_ref). Needs DISPLAY; pair with Rune WGPU_BACKEND=gl.
+    if not env.get("DISPLAY"):
+        raise RuntimeError("DISPLAY is required for Luni GPU snap (OpenGL GLX pbuffer)")
     proc = subprocess.run(
         [
             str(LUNI),
@@ -85,9 +104,9 @@ def snap_luni(scene: str, size: str, path: Path) -> None:
         env=env,
     )
     out = (proc.stdout or "") + (proc.stderr or "")
-    if "renderer=opengl-glx" not in out:
+    if "renderer=opengl-glx" not in out and "renderer=opengl-glx-pbuffer" not in out:
         raise RuntimeError(
-            "Luni snap did not use GPU (opengl-glx); got stdout/stderr:\n" + out
+            "Luni snap did not use GPU (expected opengl-glx); output:\n" + out
         )
 
 
@@ -109,8 +128,8 @@ def content_bbox(*imgs: np.ndarray, margin: int = 6) -> tuple[int, int, int, int
     return x0, y0, x1, y1
 
 
-def compare(web: Path, rune: Path, out_dir: Path) -> dict:
-    a = np.asarray(Image.open(web).convert("RGB"))
+def compare(luni: Path, rune: Path, out_dir: Path) -> dict:
+    a = np.asarray(Image.open(luni).convert("RGB"))
     b = np.asarray(Image.open(rune).convert("RGB"))
     h, w = min(a.shape[0], b.shape[0]), min(a.shape[1], b.shape[1])
     a, b = a[:h, :w], b[:h, :w]
@@ -170,7 +189,7 @@ def gate_failures(report: list[dict], baseline: dict) -> list[str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="", help="comma-separated scene ids")
+    ap.add_argument("--only", default="", help="comma-separated scene ids (Luni id)")
     ap.add_argument(
         "--gate",
         action="store_true",
@@ -190,32 +209,75 @@ def main() -> None:
     if not RUNE.is_file():
         print("missing Rune kit-gallery:", RUNE, file=sys.stderr)
         sys.exit(1)
+    if not SCENES_MANIFEST.is_file():
+        print("missing scenes manifest:", SCENES_MANIFEST, file=sys.stderr)
+        sys.exit(1)
+
+    luni_scenes = list_scenes(LUNI)
+    rune_scenes = list_scenes(RUNE)
+    specs = load_scene_specs()
 
     OUT.mkdir(parents=True, exist_ok=True)
     report = []
-    for scene, size in SCENES:
-        if only and scene not in only:
+    skipped = []
+    for spec in specs:
+        luni_id = spec["luni_id"]
+        rune_id = spec["rune_id"]
+        size = spec["size"]
+        if only and luni_id not in only:
             continue
-        d = OUT / scene
+        if luni_id not in luni_scenes:
+            skipped.append(f"{luni_id}: missing in Luni --list-scenes")
+            continue
+        if rune_id not in rune_scenes:
+            skipped.append(f"{luni_id}: Rune scene {rune_id!r} not found")
+            continue
+
+        d = OUT / luni_id
         d.mkdir(parents=True, exist_ok=True)
         luni_png = d / "luni.png"
         rune_png = d / "rune.png"
-        snap_luni(scene, size, luni_png)
-        snap_rune(scene, size, rune_png)
+        snap_luni(luni_id, size, luni_png)
+        snap_rune(rune_id, size, rune_png)
         metrics = compare(luni_png, rune_png, d)
-        entry = {"scene": scene, "size": size, **metrics}
+        entry = {
+            "scene": luni_id,
+            "rune_scene": rune_id,
+            "size": size,
+            **metrics,
+        }
         report.append(entry)
         print(
-            f"{scene}: content_sim={entry['similarity']}% off={entry['off_pct']}% "
+            f"{luni_id}: content_sim={entry['similarity']}% off={entry['off_pct']}% "
             f"(frame={entry.get('frame_similarity', entry['similarity'])}% "
             f"crop={entry.get('content_w')}x{entry.get('content_h')})"
         )
 
-    (OUT / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    for msg in skipped:
+        print("skip:", msg, file=sys.stderr)
+
+    if not report:
+        print("no scenes compared", file=sys.stderr)
+        sys.exit(1)
+
+    meta = {
+        "luni_renderer": "opengl-glx-pbuffer",
+        "rune_renderer": "wgpu-gles-gl",
+        "manifest": str(SCENES_MANIFEST.relative_to(ROOT)),
+        "skipped": skipped,
+    }
+    (OUT / "report.json").write_text(
+        json.dumps({"meta": meta, "scenes": report}, indent=2) + "\n"
+    )
     print("wrote", OUT / "report.json")
 
     if args.update_baseline and report:
-        base = load_baseline() or {"version": 1, "metric": "rgb_compare_vs_rune_kit_gallery"}
+        base = load_baseline() or {
+            "version": 1,
+            "metric": "rgb_compare_gpu_vs_gpu",
+            "luni_renderer": "opengl-glx-pbuffer",
+            "rune_renderer": "wgpu-gles-gl",
+        }
         per: dict = {}
         for entry in report:
             per[entry["scene"]] = {
@@ -224,6 +286,8 @@ def main() -> None:
             }
         base["per_scene"] = per
         base.setdefault("thresholds", {"min_similarity_pct": 97.0, "max_off_pct": 8.0})
+        base["scene_count"] = len(per)
+        base["manifest"] = "perf/kit-gallery-parity/scenes.json"
         BASELINE.write_text(json.dumps(base, indent=2) + "\n")
         print("updated", BASELINE)
 
@@ -237,7 +301,7 @@ def main() -> None:
             for msg in failures:
                 print("GATE FAIL:", msg, file=sys.stderr)
             sys.exit(1)
-        print(f"GATE PASS: kit-gallery RGB parity vs Rune ({len(report)} scenes)")
+        print(f"GATE PASS: kit-gallery GPU RGB parity ({len(report)} scenes)")
 
 
 if __name__ == "__main__":

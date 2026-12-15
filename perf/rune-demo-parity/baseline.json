@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "metric": "luni_gpu_vs_rune_demo_png",
+  "reference": "/home/beto/Documentos/dev/Repositorios/rune/demo",
+  "per_path": {
+    "kit/diff-split-dark.png": {
+      "min_similarity_pct": 92.88,
+      "max_off_pct": 23.3
+    },
+    "kit/diff-unified-dark.png": {
+      "min_similarity_pct": 92.24,
+      "max_off_pct": 29.97
+    },
+    "kit/markdown-code-dark.png": {
+      "min_similarity_pct": 92.78,
+      "max_off_pct": 4.55
+    },
+    "kit/side-components-card--warning-dark.png": {
+      "min_similarity_pct": 95.48,
+      "max_off_pct": 2.85
+    },
+    "kit/side-ui-button--all-states-dark.png": {
+      "min_similarity_pct": 95.04,
+      "max_off_pct": 13.68
+    },
+    "kit/side-ui-menu--rich-dark.png": {
+      "min_similarity_pct": 97.6,
+      "max_off_pct": 3.47
+    },
+    "kit/side-ui-select--grouped-dark.png": {
+      "min_similarity_pct": 98.22,
+      "max_off_pct": 2.08
+    },
+    "kit/side-ui-text-input--states-dark.png": {
+      "min_similarity_pct": 97.78,
+      "max_off_pct": 3.02
+    },
+    "kit/side-ui-toast--all-examples-dark.png": {
+      "min_similarity_pct": 97.03,
+      "max_off_pct": 6.37
+    }
+  },
+  "thresholds": {
+    "min_similarity_pct": 98.0,
+    "max_off_pct": 8.0
+  },
+  "gated_count": 9
+}

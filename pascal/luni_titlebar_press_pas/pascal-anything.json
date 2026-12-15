@@ -17,6 +17,7 @@
   ],
   "built_at" : "2026-12-03T23:06:32",
   "gate_passed" : true,
-  "gate_at" : "2026-12-03T23:07:00",
-  "known_diffs" : 0
+  "gate_at" : "2026-12-10T11:48:52",
+  "known_diffs" : 0,
+  "open_gaps" : 0
 }

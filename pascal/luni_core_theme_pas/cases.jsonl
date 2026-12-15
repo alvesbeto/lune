@@ -1,0 +1,7 @@
+{"fn":"srgb_composite","args":[],"ok":0.017394039779901505}
+{"fn":"srgb_alpha","args":[],"ok":0.009446637704968453}
+{"fn":"dark_border_authored","args":[],"ok":0.10196078568696976}
+{"fn":"dark_border_linear","args":[],"ok":0.01918679103255272}
+{"fn":"light_border_authored","args":[],"ok":0.12156862765550613}
+{"fn":"for_blend_modes","args":[],"ok":1}
+{"fn":"blends_srgb_default","args":[],"ok":1}

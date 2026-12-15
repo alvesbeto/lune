@@ -1,0 +1,15 @@
+{"fn":"dash_odd_one","args":[],"ok":{"len":2,"a":5,"b":5}}
+{"fn":"dash_solid_negative","args":[],"ok":{"dashed":false}}
+{"fn":"miter_limit_nan","args":[],"ok":4}
+{"fn":"dash_offset_inf","args":[],"ok":0}
+{"fn":"cap_butt_area","args":[],"ok":120}
+{"fn":"cap_square_area","args":[],"ok":156}
+{"fn":"dash_hit_on_off","args":[],"ok":{"x2":1,"x5":0,"x8":1,"x11":0}}
+{"fn":"zero_dot_butt_empty","args":[],"ok":0}
+{"fn":"join_miter_tip","args":[],"ok":1}
+{"fn":"join_bevel_tip","args":[],"ok":0}
+{"fn":"join_area_order","args":[],"ok":{"bevel_lt_round":true,"round_lt_miter":true}}
+{"fn":"miter_limit_low","args":[],"ok":1}
+{"fn":"miter_clip_14","args":[],"ok":0}
+{"fn":"closed_miter_corner","args":[],"ok":1}
+{"fn":"closed_dash_wrap","args":[],"ok":{"neg":1,"opp":1,"gap":0}}

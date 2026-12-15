@@ -1,0 +1,8 @@
+{"fn":"flag_true_lower","args":[],"ok":true}
+{"fn":"flag_true_upper","args":[],"ok":true}
+{"fn":"flag_one","args":[],"ok":true}
+{"fn":"flag_yes","args":[],"ok":true}
+{"fn":"flag_false_zero","args":[],"ok":false}
+{"fn":"flag_unset","args":[],"ok":false}
+{"fn":"var_roundtrip","args":[],"ok":{"has":true,"val":"luni-env-probe"}}
+{"fn":"var_empty_unset","args":[],"ok":false}

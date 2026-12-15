@@ -1,0 +1,5 @@
+{"fn":"polygon_replaces_move","args":[],"ok":{"subpaths":1,"closed":true,"points":4,"p0x":0,"p0y":0,"p2x":10,"p2y":10}}
+{"fn":"polygon_ignores_short","args":[],"ok":0}
+{"fn":"polygon_two_islands","args":[],"ok":{"subpaths":2,"closed_both":true}}
+{"fn":"rotated_90","args":[],"ok":{"x":-3.9999999756901161E-008,"y":1,"unchanged":false}}
+{"fn":"rotated_tiny_angle","args":[],"ok":true}

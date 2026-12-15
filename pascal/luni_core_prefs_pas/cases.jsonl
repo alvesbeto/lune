@@ -1,0 +1,14 @@
+{"fn":"sanitize","args":["com.example.notes"],"ok":"com.example.notes"}
+{"fn":"sanitize","args":["../evil/id"],"ok":".._evil_id"}
+{"fn":"sanitize","args":[".."],"ok":"app"}
+{"fn":"sanitize","args":["..."],"ok":"app"}
+{"fn":"sanitize","args":["com.example."],"ok":"com.example"}
+{"fn":"sanitize","args":[""],"ok":"app"}
+{"fn":"store_key","args":["com.example.notes"],"ok":"rune.prefs.com.example.notes"}
+{"fn":"store_key","args":["../evil/id"],"ok":"rune.prefs..._evil_id"}
+{"fn":"store_key","args":[""],"ok":"rune.prefs.app"}
+{"fn":"config_dir","args":[{"HOME":"/h"}],"ok":"/h/.config"}
+{"fn":"config_dir","args":[{"HOME":"/h","XDG_CONFIG_HOME":"/xdg"}],"ok":"/xdg"}
+{"fn":"config_dir","args":[{"HOME":"/h","XDG_CONFIG_HOME":"rel"}],"ok":"/h/.config"}
+{"fn":"config_dir","args":[{"RUNE_PREFS_DIR":"/scratch","HOME":"/home/x"}],"ok":"/scratch"}
+{"fn":"config_dir","args":[{"RUNE_DIRS_ROOT":"/root","XDG_CONFIG_HOME":"/xdg"}],"ok":"/root/config"}

@@ -1,0 +1,9 @@
+{"fn":"cold_default_empty","args":[],"ok":{"empty":true,"peek":0,"strong":0}}
+{"fn":"cold_from_owned","args":[],"ok":{"empty":false,"peek":42,"strong":1}}
+{"fn":"cold_clone_share","args":[],"ok":{"ptr_eq":true,"strong":2}}
+{"fn":"cold_mut_cow","args":[],"ok":{"ptr_eq":false,"orig":1,"fork":2}}
+{"fn":"cold_into_owned_unique","args":[],"ok":{"owned":77,"empty_after":true}}
+{"fn":"cold_get_mut_if_empty","args":[],"ok":{"mut":false}}
+{"fn":"cold_deref_mut_inserts","args":[],"ok":{"peek":5,"strong":1}}
+{"fn":"shared_clone_share","args":[],"ok":{"ptr_eq":true,"strong":2}}
+{"fn":"shared_mut_cow","args":[],"ok":{"ptr_eq":false,"orig":3,"fork":4}}

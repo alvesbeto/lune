@@ -1,0 +1,6 @@
+{"fn":"land_even_odd_hole","args":[],"ok":{"in_land":true,"in_lake":false,"outside":false}}
+{"fn":"land_nonzero_lake","args":[],"ok":{"in_lake":true}}
+{"fn":"reversed_hole_nonzero","args":[],"ok":{"in_lake":false,"in_land":true}}
+{"fn":"star_center_rules","args":[],"ok":{"nonzero_center":true,"evenodd_center":false}}
+{"fn":"short_contour_empty","args":[],"ok":{"empty":true,"contains":false}}
+{"fn":"square_bounds","args":[],"ok":{"has_bounds":true,"maxx":10,"maxy":10}}

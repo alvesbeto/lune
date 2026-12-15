@@ -10,7 +10,8 @@ interface
 
 uses
   SysUtils, Classes, Math,
-  luni_core_color, luni_core_tok, luni_core_shape, luni_core_live,
+  luni_core_color, luni_core_blend_mode, luni_core_color_matrix, luni_core_tok,
+  luni_core_shape, luni_core_live,
   luni_virtual_window,
   luni_motion_spring, luni_taffy, luni_image_place, luni_image, luni_tx, luni_edit,
   luni_edge_drag;
@@ -156,6 +157,9 @@ type
     FOpacity: Single;
     FRotateRad: Single;
     FLayerAlpha: Single;
+    FLayerBlendMode: TBlendMode;
+    FHasColorMatrix: Boolean;
+    FColorMatrix: TColorMatrix;
     FUsesLayer: Boolean;
     FHasBackdropBlur: Boolean;
     FBlurSigma: Single;
@@ -223,7 +227,10 @@ type
     FVirtualOverscanVp: Single;
     FVirtualEdgeVp: Single;
     FVirtualAppendOnly: Boolean;
+    FIsGrowthStack: Boolean;
+    FStreaming: Boolean;
     FChildren: TFPList;
+    function PushColorMatrix(const Step: TColorMatrix): TEl;
   public
     constructor Create(AKind: TElKind);
     destructor Destroy; override;
@@ -278,6 +285,14 @@ type
     function Opacity(A: Single): TEl;
     function Rotate(AngleRad: Single): TEl;
     function LayerAlpha(A: Single): TEl;
+    function BlendMode(Mode: TBlendMode): TEl;
+    function ColorMatrix(const M: TColorMatrix): TEl;
+    function Grayscale(Amount: Single): TEl;
+    function Saturate(Amount: Single): TEl;
+    function Contrast(Amount: Single): TEl;
+    function Sepia(Amount: Single): TEl;
+    function Invert(Amount: Single): TEl;
+    function HueRotate(Radians: Single): TEl;
     function BackdropBlur(Sigma: Single; const Tint: TColorLuni): TEl;
     function ClipContent(Enable: Boolean = True): TEl;
     function ScrollY(Enable: Boolean = True): TEl;
@@ -337,6 +352,8 @@ type
     function VirtualRowsVersion(V: QWord): TEl;
     function VirtualOverscan(Overscan, Edge: Single): TEl;
     function VirtualRowsAppendOnly: TEl;
+    function GrowthStack: TEl;
+    function Streaming(Enable: Boolean = True): TEl;
     function TextEditRef(AEdit: PLuniTextEdit): TEl;
     function OnBackgroundPress(Handler: TLuniPressProc): TEl;
     function OnBackgroundPressTx(Handler: TLuniPressTxProc): TEl;
@@ -352,6 +369,9 @@ type
     property LiveOffsetYPtr: PLiveFloat read FLiveOffsetYPtr;
     property RotateRad: Single read FRotateRad;
     property LayerAlphaVal: Single read FLayerAlpha;
+    property LayerBlendModeVal: TBlendMode read FLayerBlendMode;
+    property HasColorMatrixVal: Boolean read FHasColorMatrix;
+    property ColorMatrixVal: TColorMatrix read FColorMatrix;
     property UsesLayer: Boolean read FUsesLayer;
     property HasBackdropBlur: Boolean read FHasBackdropBlur;
     property BlurSigma: Single read FBlurSigma;
@@ -466,6 +486,8 @@ type
     property VirtualOverscanVp: Single read FVirtualOverscanVp;
     property VirtualEdgeVp: Single read FVirtualEdgeVp;
     property VirtualAppendOnly: Boolean read FVirtualAppendOnly;
+    property IsGrowthStack: Boolean read FIsGrowthStack;
+    property IsStreaming: Boolean read FStreaming;
     function ChildCount: Integer;
     function ChildAt(Idx: Integer): TEl;
   end;
@@ -514,6 +536,8 @@ begin
   FVirtualRowBuild := nil;
   FHasVirtualRows := False;
   FVirtualAppendOnly := False;
+  FIsGrowthStack := False;
+  FStreaming := False;
   FVirtualOverscanVp := LUNI_VIRTUAL_OVERSCAN_VP;
   FVirtualEdgeVp := LUNI_VIRTUAL_EDGE_VP;
   FStyle := DefaultCompactStyle;
@@ -527,6 +551,7 @@ begin
   FTextStyle := TypeBody;
   FOpacity := 1.0;
   FLayerAlpha := 1.0;
+  FLayerBlendMode := bmNormal;
   FRotateRad := 0.0;
   FUsesLayer := False;
   FMaxWidth := -1.0;
@@ -730,6 +755,77 @@ begin
   Result := Self;
 end;
 
+function TEl.BlendMode(Mode: TBlendMode): TEl;
+begin
+  FLayerBlendMode := Mode;
+  if not BlendModeIsNormal(Mode) then
+    FUsesLayer := True;
+  Result := Self;
+end;
+
+function TEl.PushColorMatrix(const Step: TColorMatrix): TEl;
+var
+  Combined: TColorMatrix;
+begin
+  if (not ColorMatrixIsFinite(Step)) or ColorMatrixIsIdentity(Step) then
+    Exit(Self);
+  if FHasColorMatrix then
+    Combined := ColorMatrixThen(FColorMatrix, Step)
+  else
+    Combined := Step;
+  Combined := ColorMatrixCanonicalize(Combined);
+  if ColorMatrixIsIdentity(Combined) then
+    FHasColorMatrix := False
+  else
+  begin
+    FColorMatrix := Combined;
+    FHasColorMatrix := True;
+  end;
+  Result := Self;
+end;
+
+function TEl.ColorMatrix(const M: TColorMatrix): TEl;
+begin
+  if (not ColorMatrixIsFinite(M)) or ColorMatrixIsIdentity(M) then
+    FHasColorMatrix := False
+  else
+  begin
+    FColorMatrix := ColorMatrixCanonicalize(M);
+    FHasColorMatrix := True;
+  end;
+  Result := Self;
+end;
+
+function TEl.Grayscale(Amount: Single): TEl;
+begin
+  Result := PushColorMatrix(ColorMatrixGrayscale(Amount));
+end;
+
+function TEl.Saturate(Amount: Single): TEl;
+begin
+  Result := PushColorMatrix(ColorMatrixSaturate(Amount));
+end;
+
+function TEl.Contrast(Amount: Single): TEl;
+begin
+  Result := PushColorMatrix(ColorMatrixContrast(Amount));
+end;
+
+function TEl.Sepia(Amount: Single): TEl;
+begin
+  Result := PushColorMatrix(ColorMatrixSepia(Amount));
+end;
+
+function TEl.Invert(Amount: Single): TEl;
+begin
+  Result := PushColorMatrix(ColorMatrixInvert(Amount));
+end;
+
+function TEl.HueRotate(Radians: Single): TEl;
+begin
+  Result := PushColorMatrix(ColorMatrixHueRotate(Radians));
+end;
+
 function TEl.BackdropBlur(Sigma: Single; const Tint: TColorLuni): TEl;
 begin
   FHasBackdropBlur := True;
@@ -874,6 +970,18 @@ end;
 function TEl.VirtualRowsAppendOnly: TEl;
 begin
   FVirtualAppendOnly := True;
+  Result := Self;
+end;
+
+function TEl.GrowthStack: TEl;
+begin
+  FIsGrowthStack := True;
+  Result := Self;
+end;
+
+function TEl.Streaming(Enable: Boolean): TEl;
+begin
+  FStreaming := Enable;
   Result := Self;
 end;
 

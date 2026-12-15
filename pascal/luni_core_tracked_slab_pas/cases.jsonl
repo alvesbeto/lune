@@ -1,0 +1,5 @@
+{"fn":"cell_key_pack","args":[42,7],"ok":180388626439}
+{"fn":"cell_key_unpack","args":[180388626439],"ok":{"slot":42,"generation":7}}
+{"fn":"key_slot","args":[180388626439],"ok":42}
+{"fn":"key_version","args":[3],"ok":3}
+{"fn":"key_version_with_dead","args":[],"ok":1}

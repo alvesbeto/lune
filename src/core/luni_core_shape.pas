@@ -26,7 +26,7 @@ type
   end;
   TTriangleArray = array of TTriangleIdx;
 
-  TLineCap = (lcButt, lcRound);
+  TLineCap = (lcButt, lcRound, lcSquare);
   TFillRule = (frNonZero, frEvenOdd);
 
   TSubpath = record
@@ -57,6 +57,15 @@ type
     ViewBoxW, ViewBoxH: Single;
   end;
 
+  TShapeArea = record
+    Contours: array of TPoint2fArray;
+    Rule: TFillRule;
+    HasBounds: Boolean;
+    BMinX, BMinY, BMaxX, BMaxY: Single;
+    Verts: TPoint2fArray;
+    Tris: TTriangleArray;
+  end;
+
 function Pt2(X, Y: Single): TPoint2f;
 function TriangulatePolygon(const Points: array of TPoint2f): TTriangleArray;
 function TriangulatePolygonWithHoles(const Outer: array of TPoint2f;
@@ -72,6 +81,13 @@ procedure SvgPathArcTo(var P: TSvgPath; FromX, FromY, Rx, Ry, AngleDeg: Single;
   LargeArc, Sweep: Boolean; ToX, ToY: Single);
 procedure SvgPathClose(var P: TSvgPath);
 function ParseSvgPath(const D: string; out Path: TSvgPath): Boolean;
+function PathFromSvg(const D: string; out Path: TSvgPath): Boolean;
+function PathPolygon(const Path: TSvgPath; const Points: array of TPoint2f): TSvgPath;
+function PathRotated(const Path: TSvgPath; Radians: Single; PivotX, PivotY: Single): TSvgPath;
+
+function ShapeAreaNew(const Path: TSvgPath; Rule: TFillRule): TShapeArea;
+function ShapeAreaContains(const Area: TShapeArea; X, Y: Single): Boolean;
+function ShapeAreaIsEmpty(const Area: TShapeArea): Boolean;
 
 function ShapeCol(R, G, B, A: Single): TShapeColor;
 function ShapeNew: TShape;
@@ -661,6 +677,173 @@ begin
   SLen := Length(P.Subpaths);
   if SLen > 0 then
     P.Subpaths[SLen - 1].Closed := True;
+end;
+
+function PathFromSvg(const D: string; out Path: TSvgPath): Boolean;
+begin
+  Result := ParseSvgPath(D, Path);
+end;
+
+function PathPolygon(const Path: TSvgPath; const Points: array of TPoint2f): TSvgPath;
+var
+  N, I: Integer;
+begin
+  Result := Path;
+  if Length(Points) < 2 then Exit;
+  N := Length(Result.Subpaths);
+  if (N > 0) and (Length(Result.Subpaths[N - 1].Points) = 1) and
+    (not Result.Subpaths[N - 1].Closed) then
+    SetLength(Result.Subpaths, N - 1);
+  N := Length(Result.Subpaths);
+  SetLength(Result.Subpaths, N + 1);
+  SetLength(Result.Subpaths[N].Points, Length(Points));
+  for I := 0 to High(Points) do
+    Result.Subpaths[N].Points[I] := Points[I];
+  Result.Subpaths[N].Closed := True;
+end;
+
+function PathRotatePoint(Px, Py, PivotX, PivotY, SinA, CosA: Single): TPoint2f; inline;
+var
+  Dx, Dy: Single;
+begin
+  Dx := Px - PivotX;
+  Dy := Py - PivotY;
+  Result.X := PivotX + CosA * Dx - SinA * Dy;
+  Result.Y := PivotY + SinA * Dx + CosA * Dy;
+end;
+
+function PathRotated(const Path: TSvgPath; Radians: Single; PivotX, PivotY: Single): TSvgPath;
+var
+  I, J: Integer;
+  SinA, CosA: Single;
+begin
+  Result := Path;
+  if (IsNaN(Radians)) or (IsInfinite(Radians)) or (Abs(Radians) <= 1e-6) or
+    (IsNaN(PivotX)) or (IsInfinite(PivotX)) or (IsNaN(PivotY)) or (IsInfinite(PivotY)) then
+    Exit;
+  SinA := Sin(Radians);
+  CosA := Cos(Radians);
+  for I := 0 to High(Result.Subpaths) do
+    for J := 0 to High(Result.Subpaths[I].Points) do
+      Result.Subpaths[I].Points[J] := PathRotatePoint(
+        Result.Subpaths[I].Points[J].X, Result.Subpaths[I].Points[J].Y,
+        PivotX, PivotY, SinA, CosA);
+end;
+
+function PlanarCross2(const Ax, Ay, Bx, By, Cx, Cy: Double): Double; inline;
+begin
+  Result := (Bx - Ax) * (Cy - Ay) - (By - Ay) * (Cx - Ax);
+end;
+
+function ShapeWindingNumber(const Points: array of TPoint2f; Qx, Qy: Double): Integer;
+var
+  I, N: Integer;
+  Ax, Ay, Bx, By: Double;
+begin
+  Result := 0;
+  N := Length(Points);
+  if N < 3 then Exit;
+  for I := 0 to N - 1 do
+  begin
+    Ax := Points[I].X;
+    Ay := Points[I].Y;
+    Bx := Points[(I + 1) mod N].X;
+    By := Points[(I + 1) mod N].Y;
+    if Ay <= Qy then
+    begin
+      if (By > Qy) and (PlanarCross2(Ax, Ay, Bx, By, Qx, Qy) > 0) then
+        Inc(Result);
+    end
+    else if (By <= Qy) and (PlanarCross2(Ax, Ay, Bx, By, Qx, Qy) < 0) then
+      Dec(Result);
+  end;
+end;
+
+function ShapeIsFilled(Wn: Integer; Rule: TFillRule): Boolean;
+begin
+  case Rule of
+    frNonZero: Result := Wn <> 0;
+    frEvenOdd: Result := (Wn and 1) <> 0;
+  end;
+end;
+
+procedure ShapeAreaTriangulate(var Area: TShapeArea);
+var
+  Holes: array of TPoint2fArray;
+  Combined: TPoint2fArray;
+  I: Integer;
+begin
+  SetLength(Area.Verts, 0);
+  SetLength(Area.Tris, 0);
+  if Length(Area.Contours) = 0 then Exit;
+  if Length(Area.Contours) = 1 then
+  begin
+    Area.Verts := Area.Contours[0];
+    Area.Tris := TriangulatePolygon(Area.Verts);
+    Exit;
+  end;
+  SetLength(Holes, Length(Area.Contours) - 1);
+  for I := 0 to High(Holes) do
+    Holes[I] := Area.Contours[I + 1];
+  Area.Tris := TriangulatePolygonWithHoles(Area.Contours[0], Holes, Combined);
+  Area.Verts := Combined;
+end;
+
+function ShapeAreaNew(const Path: TSvgPath; Rule: TFillRule): TShapeArea;
+var
+  I, J, Cn: Integer;
+begin
+  Result.Rule := Rule;
+  Result.HasBounds := False;
+  SetLength(Result.Contours, 0);
+  SetLength(Result.Verts, 0);
+  SetLength(Result.Tris, 0);
+  for I := 0 to High(Path.Subpaths) do
+    if Length(Path.Subpaths[I].Points) >= 3 then
+    begin
+      Cn := Length(Result.Contours);
+      SetLength(Result.Contours, Cn + 1);
+      Result.Contours[Cn] := Path.Subpaths[I].Points;
+    end;
+  if Length(Result.Contours) = 0 then Exit;
+  for I := 0 to High(Result.Contours) do
+    for J := 0 to High(Result.Contours[I]) do
+    begin
+      if not Result.HasBounds then
+      begin
+        Result.BMinX := Result.Contours[I][J].X;
+        Result.BMinY := Result.Contours[I][J].Y;
+        Result.BMaxX := Result.Contours[I][J].X;
+        Result.BMaxY := Result.Contours[I][J].Y;
+        Result.HasBounds := True;
+      end
+      else
+      begin
+        if Result.Contours[I][J].X < Result.BMinX then Result.BMinX := Result.Contours[I][J].X;
+        if Result.Contours[I][J].Y < Result.BMinY then Result.BMinY := Result.Contours[I][J].Y;
+        if Result.Contours[I][J].X > Result.BMaxX then Result.BMaxX := Result.Contours[I][J].X;
+        if Result.Contours[I][J].Y > Result.BMaxY then Result.BMaxY := Result.Contours[I][J].Y;
+      end;
+    end;
+  ShapeAreaTriangulate(Result);
+end;
+
+function ShapeAreaContains(const Area: TShapeArea; X, Y: Single): Boolean;
+var
+  I, Wn: Integer;
+begin
+  if not Area.HasBounds then Exit(False);
+  if (X < Area.BMinX) or (X > Area.BMaxX) or (Y < Area.BMinY) or (Y > Area.BMaxY) then
+    Exit(False);
+  Wn := 0;
+  for I := 0 to High(Area.Contours) do
+    Inc(Wn, ShapeWindingNumber(Area.Contours[I], X, Y));
+  Result := ShapeIsFilled(Wn, Area.Rule);
+end;
+
+function ShapeAreaIsEmpty(const Area: TShapeArea): Boolean;
+begin
+  Result := Length(Area.Tris) = 0;
 end;
 
 function ParseSvgPath(const D: string; out Path: TSvgPath): Boolean;

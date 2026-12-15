@@ -1,0 +1,25 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune-core/src/growth.rs",
+  "kind" : "fpc-package",
+  "package_name" : "growth_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "exports" : [
+    {
+      "name" : "TODO",
+      "file" : "crates/rune-core/src/growth.rs",
+      "note" : "fill after inspecting the unit"
+    }
+  ],
+  "recorded_at" : "2026-12-10T15:03:12",
+  "case_count" : 200,
+  "gate_passed" : true,
+  "gate_at" : "2026-12-10T19:15:11",
+  "open_gaps" : 0,
+  "built_at" : "2026-12-10T16:56:05",
+  "known_diffs" : 0
+}

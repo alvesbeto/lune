@@ -1,0 +1,960 @@
+{
+  "summary": {
+    "demo_root": "/home/beto/Documentos/dev/Repositorios/rune/demo",
+    "inventory_count": 115,
+    "compared": 18,
+    "skipped": 97,
+    "by_kind": {
+      "fx": 33,
+      "kit_still": 22,
+      "kit_side": 12,
+      "lab": 4,
+      "light": 5,
+      "motion": 6,
+      "opencode": 8,
+      "rune-poster.png": 1,
+      "settings-dark.png": 1,
+      "settings-light.png": 1,
+      "sticky-headers.png": 1,
+      "text": 21
+    }
+  },
+  "compared": [
+    {
+      "path": "kit/diff-split-dark.png",
+      "kind": "kit_still",
+      "luni_scene": "rune-diff--custom",
+      "size": "900x620",
+      "scale": "1",
+      "theme": "dark",
+      "scheme": "dark",
+      "luni_vs_demo": {
+        "similarity": 92.98,
+        "off_pct": 22.8,
+        "w": 900,
+        "h": 620
+      },
+      "demo_vs_rune_live": {
+        "similarity": 92.77,
+        "off_pct": 18.69,
+        "w": 900,
+        "h": 620
+      },
+      "luni_vs_rune_live": {
+        "similarity": 96.6,
+        "off_pct": 13.69,
+        "w": 900,
+        "h": 620
+      }
+    },
+    {
+      "path": "kit/diff-split-light.png",
+      "kind": "kit_still",
+      "luni_scene": "rune-diff--custom",
+      "size": "900x620",
+      "scale": "1",
+      "theme": "light",
+      "scheme": "light",
+      "luni_vs_demo": {
+        "similarity": 13.07,
+        "off_pct": 99.55,
+        "w": 900,
+        "h": 620
+      },
+      "demo_vs_rune_live": {
+        "similarity": 94.98,
+        "off_pct": 8.06,
+        "w": 900,
+        "h": 620
+      },
+      "luni_vs_rune_live": {
+        "similarity": 11.68,
+        "off_pct": 99.96,
+        "w": 900,
+        "h": 620
+      }
+    },
+    {
+      "path": "kit/diff-unified-dark.png",
+      "kind": "kit_still",
+      "luni_scene": "rune-diff--custom",
+      "size": "900x620",
+      "scale": "1",
+      "theme": "dark",
+      "scheme": "dark",
+      "luni_vs_demo": {
+        "similarity": 92.34,
+        "off_pct": 29.47,
+        "w": 900,
+        "h": 620
+      },
+      "demo_vs_rune_live": {
+        "similarity": 92.13,
+        "off_pct": 25.29,
+        "w": 900,
+        "h": 620
+      },
+      "luni_vs_rune_live": {
+        "similarity": 96.6,
+        "off_pct": 13.69,
+        "w": 900,
+        "h": 620
+      }
+    },
+    {
+      "path": "kit/diff-unified-light.png",
+      "kind": "kit_still",
+      "luni_scene": "rune-diff--custom",
+      "size": "900x620",
+      "scale": "1",
+      "theme": "light",
+      "scheme": "light",
+      "luni_vs_demo": {
+        "similarity": 14.05,
+        "off_pct": 99.5,
+        "w": 900,
+        "h": 620
+      },
+      "demo_vs_rune_live": {
+        "similarity": 94.05,
+        "off_pct": 11.15,
+        "w": 900,
+        "h": 620
+      },
+      "luni_vs_rune_live": {
+        "similarity": 11.68,
+        "off_pct": 99.96,
+        "w": 900,
+        "h": 620
+      }
+    },
+    {
+      "path": "kit/markdown-code-dark.png",
+      "kind": "kit_still",
+      "luni_scene": "rune-markdown--basic",
+      "size": "720x480",
+      "scale": "2",
+      "theme": "dark",
+      "scheme": "dark",
+      "luni_vs_demo": {
+        "similarity": 92.88,
+        "off_pct": 4.05,
+        "w": 1360,
+        "h": 960
+      },
+      "demo_vs_rune_live": {
+        "similarity": 92.3,
+        "off_pct": 5.74,
+        "w": 1360,
+        "h": 960
+      },
+      "luni_vs_rune_live": {
+        "similarity": 97.61,
+        "off_pct": 2.44,
+        "w": 1440,
+        "h": 960
+      }
+    },
+    {
+      "path": "kit/markdown-code-light.png",
+      "kind": "kit_still",
+      "luni_scene": "rune-markdown--basic",
+      "size": "720x480",
+      "scale": "2",
+      "theme": "light",
+      "scheme": "light",
+      "luni_vs_demo": {
+        "similarity": 11.39,
+        "off_pct": 99.71,
+        "w": 1360,
+        "h": 960
+      },
+      "demo_vs_rune_live": {
+        "similarity": 96.54,
+        "off_pct": 5.51,
+        "w": 1360,
+        "h": 960
+      },
+      "luni_vs_rune_live": {
+        "similarity": 11.62,
+        "off_pct": 99.06,
+        "w": 1440,
+        "h": 960
+      }
+    },
+    {
+      "path": "kit/side-components-card--warning-dark.png",
+      "kind": "kit_side",
+      "story": "components-card--warning",
+      "scheme": "dark",
+      "size": "720x150",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 95.58,
+        "off_pct": 2.35,
+        "w": 1440,
+        "h": 300
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.45,
+        "off_pct": 1.06,
+        "w": 1440,
+        "h": 300
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 99.69,
+        "off_pct": 0.73,
+        "w": 1440,
+        "h": 300
+      },
+      "luni_vs_rune_live": {
+        "similarity": 95.72,
+        "off_pct": 2.18,
+        "w": 1440,
+        "h": 300
+      }
+    },
+    {
+      "path": "kit/side-components-card--warning-light.png",
+      "kind": "kit_side",
+      "story": "components-card--warning",
+      "scheme": "light",
+      "size": "720x150",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 14.03,
+        "off_pct": 99.62,
+        "w": 1440,
+        "h": 300
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.54,
+        "off_pct": 1.05,
+        "w": 1440,
+        "h": 300
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 99.78,
+        "off_pct": 0.49,
+        "w": 1440,
+        "h": 300
+      },
+      "luni_vs_rune_live": {
+        "similarity": 13.96,
+        "off_pct": 99.64,
+        "w": 1440,
+        "h": 300
+      }
+    },
+    {
+      "path": "kit/side-ui-button--all-states-dark.png",
+      "kind": "kit_side",
+      "story": "ui-button--all-states",
+      "scheme": "dark",
+      "size": "720x684",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 95.14,
+        "off_pct": 13.18,
+        "w": 1440,
+        "h": 1368
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 98.49,
+        "off_pct": 3.82,
+        "w": 1440,
+        "h": 1368
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 94.25,
+        "off_pct": 15.45,
+        "w": 1440,
+        "h": 1368
+      },
+      "luni_vs_rune_live": {
+        "similarity": 96.01,
+        "off_pct": 9.46,
+        "w": 1440,
+        "h": 1368
+      }
+    },
+    {
+      "path": "kit/side-ui-button--all-states-light.png",
+      "kind": "kit_side",
+      "story": "ui-button--all-states",
+      "scheme": "light",
+      "size": "720x684",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 13.78,
+        "off_pct": 99.55,
+        "w": 1440,
+        "h": 1368
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.0,
+        "off_pct": 2.54,
+        "w": 1440,
+        "h": 1368
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 95.24,
+        "off_pct": 9.79,
+        "w": 1440,
+        "h": 1368
+      },
+      "luni_vs_rune_live": {
+        "similarity": 13.46,
+        "off_pct": 99.51,
+        "w": 1440,
+        "h": 1368
+      }
+    },
+    {
+      "path": "kit/side-ui-menu--rich-dark.png",
+      "kind": "kit_side",
+      "story": "ui-menu--rich",
+      "scheme": "dark",
+      "size": "720x203",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 97.7,
+        "off_pct": 2.97,
+        "w": 1440,
+        "h": 406
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.45,
+        "off_pct": 1.04,
+        "w": 1440,
+        "h": 406
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 98.64,
+        "off_pct": 2.91,
+        "w": 1440,
+        "h": 406
+      },
+      "luni_vs_rune_live": {
+        "similarity": 97.82,
+        "off_pct": 3.03,
+        "w": 1440,
+        "h": 406
+      }
+    },
+    {
+      "path": "kit/side-ui-menu--rich-light.png",
+      "kind": "kit_side",
+      "story": "ui-menu--rich",
+      "scheme": "light",
+      "size": "720x203",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 12.05,
+        "off_pct": 99.5,
+        "w": 1440,
+        "h": 406
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.58,
+        "off_pct": 1.11,
+        "w": 1440,
+        "h": 406
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 98.69,
+        "off_pct": 2.56,
+        "w": 1440,
+        "h": 406
+      },
+      "luni_vs_rune_live": {
+        "similarity": 12.05,
+        "off_pct": 99.51,
+        "w": 1440,
+        "h": 406
+      }
+    },
+    {
+      "path": "kit/side-ui-select--grouped-dark.png",
+      "kind": "kit_side",
+      "story": "ui-select--grouped",
+      "scheme": "dark",
+      "size": "720x268",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 98.32,
+        "off_pct": 1.58,
+        "w": 1440,
+        "h": 536
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.56,
+        "off_pct": 0.97,
+        "w": 1440,
+        "h": 536
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 99.8,
+        "off_pct": 0.64,
+        "w": 1440,
+        "h": 536
+      },
+      "luni_vs_rune_live": {
+        "similarity": 98.27,
+        "off_pct": 1.45,
+        "w": 1440,
+        "h": 536
+      }
+    },
+    {
+      "path": "kit/side-ui-select--grouped-light.png",
+      "kind": "kit_side",
+      "story": "ui-select--grouped",
+      "scheme": "light",
+      "size": "720x268",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 11.74,
+        "off_pct": 99.64,
+        "w": 1440,
+        "h": 536
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.55,
+        "off_pct": 1.01,
+        "w": 1440,
+        "h": 536
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 99.83,
+        "off_pct": 0.35,
+        "w": 1440,
+        "h": 536
+      },
+      "luni_vs_rune_live": {
+        "similarity": 11.69,
+        "off_pct": 99.66,
+        "w": 1440,
+        "h": 536
+      }
+    },
+    {
+      "path": "kit/side-ui-text-input--states-dark.png",
+      "kind": "kit_side",
+      "story": "ui-text-input--states",
+      "scheme": "dark",
+      "size": "720x316",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 97.88,
+        "off_pct": 2.52,
+        "w": 1440,
+        "h": 632
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.61,
+        "off_pct": 0.51,
+        "w": 1440,
+        "h": 632
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 98.8,
+        "off_pct": 1.09,
+        "w": 1440,
+        "h": 632
+      },
+      "luni_vs_rune_live": {
+        "similarity": 98.06,
+        "off_pct": 2.1,
+        "w": 1440,
+        "h": 632
+      }
+    },
+    {
+      "path": "kit/side-ui-text-input--states-light.png",
+      "kind": "kit_side",
+      "story": "ui-text-input--states",
+      "scheme": "light",
+      "size": "720x316",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 11.72,
+        "off_pct": 99.94,
+        "w": 1440,
+        "h": 632
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.74,
+        "off_pct": 0.47,
+        "w": 1440,
+        "h": 632
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 99.48,
+        "off_pct": 0.7,
+        "w": 1440,
+        "h": 632
+      },
+      "luni_vs_rune_live": {
+        "similarity": 11.6,
+        "off_pct": 99.94,
+        "w": 1440,
+        "h": 632
+      }
+    },
+    {
+      "path": "kit/side-ui-toast--all-examples-dark.png",
+      "kind": "kit_side",
+      "story": "ui-toast--all-examples",
+      "scheme": "dark",
+      "size": "720x480",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 97.13,
+        "off_pct": 5.87,
+        "w": 1440,
+        "h": 960
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.1,
+        "off_pct": 1.32,
+        "w": 1440,
+        "h": 960
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 98.5,
+        "off_pct": 3.43,
+        "w": 1440,
+        "h": 960
+      },
+      "luni_vs_rune_live": {
+        "similarity": 97.52,
+        "off_pct": 2.99,
+        "w": 1440,
+        "h": 960
+      }
+    },
+    {
+      "path": "kit/side-ui-toast--all-examples-light.png",
+      "kind": "kit_side",
+      "story": "ui-toast--all-examples",
+      "scheme": "light",
+      "size": "720x480",
+      "scale": "2",
+      "luni_vs_demo_rune_col": {
+        "similarity": 11.4,
+        "off_pct": 99.41,
+        "w": 1440,
+        "h": 960
+      },
+      "demo_rune_col_vs_web_col": {
+        "similarity": 99.3,
+        "off_pct": 1.29,
+        "w": 1440,
+        "h": 960
+      },
+      "demo_rune_col_vs_rune_live": {
+        "similarity": 98.78,
+        "off_pct": 2.03,
+        "w": 1440,
+        "h": 960
+      },
+      "luni_vs_rune_live": {
+        "similarity": 11.35,
+        "off_pct": 99.44,
+        "w": 1440,
+        "h": 960
+      }
+    }
+  ],
+  "skipped": [
+    {
+      "path": "fx/blend.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/distort-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/distort.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/dither-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/dither.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/electric-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/electric.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/extras-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/extras.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/fill-presets-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/fill-presets.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/fills-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/fills.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/fire-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/fire.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/fluted-glass-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/fluted-glass.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/glow-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/glow-strip.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/glow.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/grain-gradient-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/grain-gradient.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/in-layer.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/liquid-metal-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/liquid-metal-strip.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/liquid-metal.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/mesh-gradient-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/mesh-gradient.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/motion-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/motion.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/plastic.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/pulse-reduced.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "fx/pulse.png",
+      "reason": "no Luni mapping (fx)"
+    },
+    {
+      "path": "kit/diff-unified-scrolled.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/glyphs.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/index-dark.png",
+      "reason": "snap failed: Command '['/home/beto/Documentos/dev/Repositorios/rune/target/release/kit-gallery', '--scene', 'index', '--theme', 'dark', '--size', '720x1400', '--scale', '1', '--snap', '/home/beto/Documentos/dev/Repositorios/luni/perf/rune-demo-parity/snaps/kit__index-dark.png/rune_live.png']' returned non-zero exit status 2."
+    },
+    {
+      "path": "kit/index-light.png",
+      "reason": "snap failed: Command '['/home/beto/Documentos/dev/Repositorios/rune/target/release/kit-gallery', '--scene', 'index', '--theme', 'light', '--size', '720x1400', '--scale', '1', '--snap', '/home/beto/Documentos/dev/Repositorios/luni/perf/rune-demo-parity/snaps/kit__index-light.png/rune_live.png']' returned non-zero exit status 2."
+    },
+    {
+      "path": "kit/pills-styled.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/popup-list.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/rich-editor.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/scroll-x.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/shell-dark.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/shell-light.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/shell-page.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/shell-peek.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/table-dark.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/table-light.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/tree-dark.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "kit/tree-light.png",
+      "reason": "no Luni mapping (kit_still)"
+    },
+    {
+      "path": "lab/flashlight.png",
+      "reason": "no Luni mapping (lab)"
+    },
+    {
+      "path": "lab/keys.png",
+      "reason": "no Luni mapping (lab)"
+    },
+    {
+      "path": "lab/lens.png",
+      "reason": "no Luni mapping (lab)"
+    },
+    {
+      "path": "lab/pulses.png",
+      "reason": "no Luni mapping (lab)"
+    },
+    {
+      "path": "light/chat.png",
+      "reason": "no Luni mapping (light)"
+    },
+    {
+      "path": "light/emissive.png",
+      "reason": "no Luni mapping (light)"
+    },
+    {
+      "path": "light/flashlight.png",
+      "reason": "no Luni mapping (light)"
+    },
+    {
+      "path": "light/godrays.png",
+      "reason": "no Luni mapping (light)"
+    },
+    {
+      "path": "light/raised.png",
+      "reason": "no Luni mapping (light)"
+    },
+    {
+      "path": "motion/curves.png",
+      "reason": "no Luni mapping (motion)"
+    },
+    {
+      "path": "motion/presence-and-paths.png",
+      "reason": "no Luni mapping (motion)"
+    },
+    {
+      "path": "motion/press.png",
+      "reason": "no Luni mapping (motion)"
+    },
+    {
+      "path": "motion/retarget.png",
+      "reason": "no Luni mapping (motion)"
+    },
+    {
+      "path": "motion/swiftui.png",
+      "reason": "no Luni mapping (motion)"
+    },
+    {
+      "path": "motion/tokens.png",
+      "reason": "no Luni mapping (motion)"
+    },
+    {
+      "path": "opencode/home.png",
+      "reason": "no Luni mapping (opencode)"
+    },
+    {
+      "path": "opencode/session-bottom.png",
+      "reason": "no Luni mapping (opencode)"
+    },
+    {
+      "path": "opencode/session-light.png",
+      "reason": "no Luni mapping (opencode)"
+    },
+    {
+      "path": "opencode/session-top.png",
+      "reason": "no Luni mapping (opencode)"
+    },
+    {
+      "path": "opencode/sidebar-closed.png",
+      "reason": "no Luni mapping (opencode)"
+    },
+    {
+      "path": "opencode/sidebar-status.png",
+      "reason": "no Luni mapping (opencode)"
+    },
+    {
+      "path": "opencode/streaming.png",
+      "reason": "no Luni mapping (opencode)"
+    },
+    {
+      "path": "opencode/switch-strip.png",
+      "reason": "no Luni mapping (opencode)"
+    },
+    {
+      "path": "rune-poster.png",
+      "reason": "no Luni mapping (rune-poster.png)"
+    },
+    {
+      "path": "settings-dark.png",
+      "reason": "no Luni mapping (settings-dark.png)"
+    },
+    {
+      "path": "settings-light.png",
+      "reason": "no Luni mapping (settings-light.png)"
+    },
+    {
+      "path": "sticky-headers.png",
+      "reason": "no Luni mapping (sticky-headers.png)"
+    },
+    {
+      "path": "text/inter-dark-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/inter-dark-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/inter-diff-dark-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/inter-diff-dark-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/inter-diff-light-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/inter-diff-light-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/inter-light-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/inter-light-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/inter-phases-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/inter-phases-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-dark-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-dark-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-diff-dark-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-diff-dark-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-diff-light-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-diff-light-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-light-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-light-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-phases-1x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/sf-phases-2x.png",
+      "reason": "no Luni mapping (text)"
+    },
+    {
+      "path": "text/ui-crops.png",
+      "reason": "no Luni mapping (text)"
+    }
+  ]
+}

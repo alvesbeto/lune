@@ -22,3 +22,4 @@ if [[ -z "${DISPLAY:-}" ]]; then
   exit 1
 fi
 python3 "$ROOT/scripts/luni-kit-gallery-compare.py" --gate
+python3 "$ROOT/scripts/luni-rune-demo-parity.py" --compare --gate

@@ -2,32 +2,90 @@
 
 [English](README.md) · **Português (Brasil)**
 
-Um framework de interface gráfica nativo em Free Pascal completamente baseado em e portado de [`anomalyco/rune`](https://github.com/anomalyco/rune) utilizando [`pascal-anything`](https://github.com/alvesbeto/pascal-anything).
+O **Luni** é um framework de interface gráfica **nativo em Free Pascal** — port integral de [anomalyco/rune](https://github.com/anomalyco/rune) com verificação por [pascal-anything](https://github.com/alvesbeto/pascal-anything). O alvo é **Free Pascal / Lazarus** (`fpc`, `{$mode objfpc}{$H+}`) com **zero LCL no núcleo**: renderização GPU/CPU (OpenGL/Vulkan + `luni_ref`), janelas nativas (X11/Wayland/Win32) e runtime declarativo `TEl` alinhado à árvore de elementos do Rune.
 
-Como o **Luni é uma nova interface gráfica**, ele **não utiliza componentes de interface Lazarus LCL** (`Forms`, `Controls`, `StdCtrls`, `.lfm`). Toda a base compila em Free Pascal puro (`fpc`, `{$mode objfpc}{$H+}`).
+O adaptador opcional [`packages/luni_lcl`](packages/luni_lcl/) permite embutir Luni em apps Lazarus LCL existentes; o framework **não** é construído sobre `Forms`, `Controls` ou `.lfm`.
 
-## O que já está entregue e verificado
+## Por que o Luni
 
-- **Motor de Animação Analítico (`src/motion/`)**: `TSpring` (`duration`, `bounce`), solução analítica fechada (`Under`/`Critical`/`Over`/`Decay`/`Tween`/`Poly`), curvas `TCubicBezier` estilo WebKit, `luni_motion_gesture` (`GestureProject`, `RubberBand`, `VelocityTracker`) e `TAnimationStore` com retargeting contínuo preservando posição e velocidade.
-- **Primitivas `luni_core` (`src/core/`)**: `TColorLuni` em linear sRGB, `Oklch`/`Oklcha`, Display P3, parser hex, animação em OKLab pré-multiplicado, tokens de design (`luni_core_tok`), máquinas de estado com tokens de cerca (`luni_core_machine`) e formas vetoriais/SVG 2 + triangulação (`luni_core_shape`).
-- **Motor de Layout Retido (`src/taffy/`)**: `TLuniLayoutStore` e `TCompactStyle` com Flexbox (`Row`, `Column`, `Center`, `Gap`, `Padding`, `FlexGrow`, `Absolute` e função de medição folha).
-- **Pipeline de Imagens (`src/image/`)**: `ImageRect`, downsampling em luz linear (`DownsampleRgbaLinear`), alocador `TShelves`, `TLuniImageAtlas` endereçado por conteúdo e codecs PNG/JPEG/BMP + saída PNG via FCL.
-- **Pipeline de Texto (`src/text/`)**: Quebra de linhas UTF-8 (`MeasureTextLines`), descoberta Fontconfig + rasterização FreeType (`freetypehdyn`) em atlas R8, com fallback determinístico headless.
-- **ABI 128B & Rasterizador de Referência CPU (`src/render/`)**: `TLuniInstance` de exatos 128 bytes e `luni_ref` com SDF de retângulo arredondado, bordas/bordas tracejadas, sombras externas e inset, gradientes verticais/radiais/angulares, segmentos e triângulos vetoriais AA, glifos FreeType R8, imagens RGBA e exportação `.png`/`.ppm`.
-- **Staging & Renderizador GPU OpenGL 3.3 (`src/gpu/`)**: `PaddedRowBytes`, `NextCapPow2` e `TLuniGlUberRenderer` executando shaders GLSL 330 core instanciados sobre o stream `TLuniInstance` de 128 bytes (10 kinds de instância ativos).
-- **Janela Nativa X11/GLX & Clipboard sem LCL (`src/platform/`)**: Host X11 + GLX direto sem Lazarus LCL (hover/movimento, cliques esquerdo/meio/direito, roda do mouse `Button4`/`Button5`, teclado UTF-8 via XIM `Xutf8LookupString`, `XdndAware`, redimensionamento, fechamento e `luni_clipboard` com modo em memória + seleção X11 `CLIPBOARD`/`PRIMARY`).
-- **Edição de Texto, Componentes & CLI (`src/edit/`, `src/kit/`, `src/cli/`)**: `TLuniTextEdit` (cursor/seleção UTF-8 + `Ctrl+A/C/X/V/Z` + undo/redo de 128 passos), `luni_kit` (`KitCard`, `KitBadge`, `KitButton`, `KitSwitch`, `KitCheckbox`, `KitSlider`, `KitTabItem`, `KitScrollArea`, `KitProgress`, `KitDivider`, `KitRadioItem`, `KitTextInput` em `examples/kit_gallery`) e `bin/luni` (`doctor`, `new <dir>` gerando `.lpr` + `build.sh` + `.lpi` Lazarus, `version`, `help`).
-- **Integração Lazarus & Pascal Puro (`luni.lpk`, `packages/luni_lcl/`)**: Pacote `luni.lpk` somente FCL (zero LCL) utilizável diretamente no Lazarus IDE ou via FPC puro, além de adaptador opcional `packages/luni_lcl/luni_lcl.lpk` (`TLuniLCLSurface`) fora de `src/`.
-- **Árvore Declarativa, Runtime e Tooling Headless (`src/runtime/`, `src/tooling/`, `src/luni.pas`)**: builders `LuniEl`/`LuniCol`/`LuniRow`/`LuniText`/`LuniPixels`/`LuniCanvas`, `TLuniRuntime` com `TLuniTx`/`TLuniDrag`/`TLuniPointerEvent`, eventos ricos (`OnPressTx`, `OnDoublePress`, `OnSecondaryPress`, `OnMiddlePress`, `OnDrag` + `Escape`, `OnHoverChange`, `OnPointerMove`, `OnAnyPress`, `OnFocusChange`, `OnScrollOffset`, `OnPaste`), rolagem `ScrollY` + clipping hierárquico e execução headless (`--tree`, `--snap`, `--scene`).
-- **SDD Completo (`.agents/rules/`)**: Regras, 5 ADRs (`ADR-0001`..`ADR-0005`) e 10 especificações SDD (`00`..`09`) com comparação honesta de todas as 26 crates do Rune, apoiadas por 11 pontes `pascal-anything` em `GATE PASS`.
+| | [Rune](https://github.com/anomalyco/rune) | Luni |
+|---|---|---|
+| Linguagem | Rust / wgpu | Object Pascal (FPC) |
+| Verificação | testes Cargo | **`pascal-anything gate`** + `tests/test_luni.lpr` |
+| Demos headless | `kit-gallery`, `--snap` | `bin/kit_gallery`, `--scene`, `--snap` |
+| Sincronia | — | `PLAN.md` via `pascal-anything analyze` (Rune `@4b25a52b` na última atualização) |
 
-## Compilação e Uso
+A paridade é **comprovada nas fatias bridgadas**: **32 pontes `GATE PASS`**, **722 casos** de replay, **116** grupos E2E e pisos visuais do kit-gallery em [`perf/kit-gallery-parity/baseline.json`](perf/kit-gallery-parity/baseline.json). O restante do Rune segue **PART** até cada módulo passar pelo loop de port — matriz em [Spec 09](.agents/rules/specs/09-parity-matrix-and-pascal-anything-gates.md).
+
+## Destaques (~61 units em `src/`, ~26k LOC)
+
+- **Núcleo e motion** — cor OKLCH/sRGB, gradientes, `TLiveFloat`, molas, easing, gestos, keyframes, loops.
+- **Layout e texto** — flex/grid, cache de medição, BiDi, FreeType + HarfBuzz com fonte variável (`wght`/`opsz`).
+- **Render e GPU** — ABI `TLuniInstance` 128 bytes, uber OpenGL 3.3, SPIR-V Vulkan, raster CPU de referência.
+- **Runtime** — builders `TEl`, entrada ponteiro/teclado/touch, listas virtuais, clipboard, export a11y.
+- **Kit** — 26 componentes `Kit*`; `examples/kit_gallery` com ids de cena iguais ao Rune.
+- **Ecossistema** — i18n, edição, spell, FX, Mermaid, notify, knobs, mídia, perf, CLI `bin/luni`.
+
+Últimas fatias de núcleo: **`luni_core_blend_mode`** e **`luni_core_color_matrix`** (`TEl.ColorMatrix`, filtros CSS encadeados e herança `filho.then(ancestral)` em `luni_runtime`). O `luni_ref` compõe camadas `lkLayer` com flags de blend no estilo Rune (`params[0]`).
+
+## Requisitos
+
+- Free Pascal **3.2.2+**
+- Linux: libs X11/GLX ou Wayland; `DISPLAY` para snaps GPU headless
+- Opcional: [pascal-anything](https://github.com/alvesbeto/pascal-anything) **0.3.27+**
+
+## Compilação e uso
 
 ```bash
 ./build.sh
 ./bin/test_luni
 ./bin/luni doctor
 ./bin/hello --tree
-./bin/kit_gallery --snap gallery.png --scene active
-pascal-anything log .
+./bin/hello --snap hello.ppm --scene on
+
+./bin/kit_gallery --list-scenes
+./bin/kit_gallery --scene ui-switch--basic --size 720x300 --snap switch.ppm --dark --frames 1
+# --snap padrão: OpenGL GLX pbuffer; referência CPU: --snap-cpu
 ```
+
+### Ferramentas de paridade (kit gallery)
+
+```bash
+WGPU_BACKEND=gl ../rune/target/release/kit-gallery \
+  --scene ui-switch--basic --theme dark --size 720x300 --snap rune.png
+
+python3 scripts/luni-kit-gallery-compare.py --update-baseline   # Luni vs Rune *ao vivo* (15 cenas)
+./scripts/luni-kit-gallery-gate.sh
+python3 scripts/luni-rune-demo-parity.py --compare  # Luni vs PNGs em ../rune/demo/ (ouro Rune)
+
+pascal-anything log .
+pascal-anything analyze ../rune -o PLAN.md
+```
+
+## Layout do repositório
+
+| Caminho | Função |
+|---------|--------|
+| [`src/`](src/) | Framework (núcleo só FCL) |
+| [`pascal/`](pascal/) | Pontes `pascal-anything` e `cases.jsonl` |
+| [`examples/`](examples/) | `hello`, `kit_gallery` |
+| [`packages/luni_lcl/`](packages/luni_lcl/) | Superfície LCL opcional |
+| [`.agents/rules/`](.agents/rules/) | Specs SDD, ADRs, matriz de paridade |
+| [`luni.lpk`](luni.lpk) | Pacote Lazarus (sem LCL) |
+
+## Contribuir / loop de port
+
+1. `pascal-anything analyze <repo-rune> -o PLAN.md`
+2. `pascal-anything bridge …` → implementar `src/port.pas` → `gate` → `enable`
+3. Integrar em `src/` e atualizar [Spec 09](.agents/rules/specs/09-parity-matrix-and-pascal-anything-gates.md).
+
+Governança: [AGENTS.md](AGENTS.md) e [`.agents/rules/index.md`](.agents/rules/index.md).
+
+## Traduções
+
+| Idioma | Arquivo |
+|--------|---------|
+| English (padrão global) | [README.md](README.md) |
+| Português (Brasil) | Este arquivo |
+
+Novos idiomas: `README.<locale>.md` + link no cabeçalho dos READMEs.

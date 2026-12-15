@@ -1,0 +1,15 @@
+{"fn":"seq_next","args":[0],"ok":1}
+{"fn":"seq_next","args":[1],"ok":2}
+{"fn":"seq_current","args":[5],"ok":5}
+{"fn":"seq_wrap","args":[4294967295],"ok":0}
+{"fn":"effects_is_empty","args":["none"],"ok":true}
+{"fn":"effects_is_empty","args":["one",7],"ok":false}
+{"fn":"effects_is_empty","args":["two",1,2],"ok":false}
+{"fn":"effects_is_empty","args":["many",1,2,3],"ok":false}
+{"fn":"effects_is_empty","args":["many_empty"],"ok":true}
+{"fn":"effects_collect","args":["none"],"ok":[]}
+{"fn":"effects_collect","args":["one",9],"ok":[9]}
+{"fn":"effects_collect","args":["two",1,2],"ok":[1,2]}
+{"fn":"effects_collect","args":["many",1,2,3],"ok":[1,2,3]}
+{"fn":"effects_push_chain","args":[1,2,3],"ok":[1,2,3]}
+{"fn":"effects_drained_then_push","args":[],"ok":{"cleared_empty":true,"after_push_empty":false,"final":[4]}}

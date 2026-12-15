@@ -1,0 +1,23 @@
+{
+  "schema" : "pascal-anything/bridge@1",
+  "root" : "/home/beto/Documentos/dev/Repositorios/rune",
+  "unit" : "crates/rune-core/src/dirs.rs",
+  "kind" : "fpc-package",
+  "package_name" : "dirs_pas",
+  "lang" : "rust",
+  "target" : "pascal-lazarus",
+  "enabled" : true,
+  "end_state" : "replace",
+  "exports" : [
+    {
+      "name" : "TODO",
+      "file" : "crates/rune-core/src/dirs.rs",
+      "note" : "fill after inspecting the unit"
+    }
+  ],
+  "built_at" : "2026-12-10T11:39:50",
+  "gate_passed" : true,
+  "gate_at" : "2026-12-10T11:48:52",
+  "known_diffs" : 0,
+  "open_gaps" : 0
+}

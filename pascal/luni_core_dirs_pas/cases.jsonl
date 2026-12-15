@@ -1,0 +1,7 @@
+{"fn":"xdg_config_home","args":[{"XDG_CONFIG_HOME":"/xdg"}],"ok":"/xdg"}
+{"fn":"xdg_config_home","args":[{"XDG_CONFIG_HOME":"rel"}],"ok":""}
+{"fn":"xdg_config_home","args":[{"XDG_CONFIG_HOME":""}],"ok":""}
+{"fn":"rooted_config","args":["/root","com.example.app"],"ok":"/root/config/com.example.app"}
+{"fn":"app_config","args":[{"HOME":"/h"},"com.example.notes"],"ok":"/h/.config/com.example.notes"}
+{"fn":"app_config","args":[{"HOME":"/h","XDG_CONFIG_HOME":"/xdg"},"com.example.notes"],"ok":"/xdg/com.example.notes"}
+{"fn":"app_config","args":[{"RUNE_DIRS_ROOT":"/root","XDG_CONFIG_HOME":"/xdg"},"id"],"ok":"/root/config/id"}

@@ -1,0 +1,2 @@
+{"fn":"tracked_write_version","args":[],"ok":[0,1,2]}
+{"fn":"region_stale_after_write","args":[],"ok":true}

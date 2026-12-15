@@ -1,0 +1,3 @@
+{"fn":"round_trip","args":[],"ok":true}
+{"fn":"corrupt_bad","args":[],"ok":true}
+{"fn":"no_tmp_left","args":[],"ok":true}

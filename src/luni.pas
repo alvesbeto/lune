@@ -9,6 +9,8 @@ interface
 
 uses
   luni_core_color,
+  luni_core_blend_mode,
+  luni_core_color_matrix,
   luni_core_tok,
   luni_core_machine,
   luni_core_shape,
@@ -62,6 +64,9 @@ uses
 
 type
   TColorLuni = luni_core_color.TColorLuni;
+  TBlendMode = luni_core_blend_mode.TBlendMode;
+  TBlendDissolve = luni_core_blend_mode.TBlendDissolve;
+  TColorMatrix = luni_core_color_matrix.TColorMatrix;
   TLuniTextStyle = luni_core_tok.TLuniTextStyle;
   TLuniTokTheme = luni_core_tok.TLuniTokTheme;
   TSpring = luni_motion_spring.TSpring;
@@ -170,6 +175,16 @@ const
   kvNeutral   = luni_kit.kvNeutral;
   kvSecondary = luni_kit.kvSecondary;
   kvGhost     = luni_kit.kvGhost;
+  bmNormal      = luni_core_blend_mode.bmNormal;
+  bmPlusLighter = luni_core_blend_mode.bmPlusLighter;
+  bmMultiply    = luni_core_blend_mode.bmMultiply;
+  bmScreen      = luni_core_blend_mode.bmScreen;
+  bmDarken      = luni_core_blend_mode.bmDarken;
+  bmLighten     = luni_core_blend_mode.bmLighten;
+  bmDstOver     = luni_core_blend_mode.bmDstOver;
+  bmSrcAtop     = luni_core_blend_mode.bmSrcAtop;
+  bmDstOut      = luni_core_blend_mode.bmDstOut;
+  bmXor         = luni_core_blend_mode.bmXor;
 
 function LuniEl: TEl;
 function LuniCol: TEl;

@@ -1,0 +1,10 @@
+{"fn":"tidy_wait_fresh","args":[],"ok":-1.0}
+{"fn":"tidy_take_due_fresh","args":[],"ok":0}
+{"fn":"tidy_wait_after_work","args":[],"ok":10.0}
+{"fn":"tidy_take_due_9s","args":[],"ok":0}
+{"fn":"tidy_take_due_10s","args":[],"ok":1}
+{"fn":"tidy_wait_second_work","args":[],"ok":175.0}
+{"fn":"tidy_take_due_before_gap","args":[],"ok":0}
+{"fn":"tidy_take_on_exit_pending","args":[],"ok":1}
+{"fn":"idle_sec","args":[],"ok":10.0}
+{"fn":"idle_min_gap_sec","args":[],"ok":180.0}

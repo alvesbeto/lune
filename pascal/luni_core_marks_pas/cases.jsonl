@@ -1,0 +1,9 @@
+{"fn":"mark_at_count","args":[],"ok":1}
+{"fn":"mark_at_keeps_earlier","args":[],"ok":1}
+{"fn":"scope_starts_empty","args":[],"ok":1}
+{"fn":"on_display_first_wins","args":[],"ok":1}
+{"fn":"presented_stops_counting","args":[],"ok":1}
+{"fn":"loop_waits_input_ready","args":[],"ok":1}
+{"fn":"second_scope_empty","args":[],"ok":1}
+{"fn":"note_first_wins","args":[],"ok":1}
+{"fn":"add_metric_sums","args":[],"ok":8}

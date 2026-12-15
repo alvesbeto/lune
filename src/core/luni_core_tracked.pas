@@ -10,6 +10,19 @@ interface
 uses
   SysUtils;
 
+const
+  LUNI_TRACKED_DEAD = QWord(1) shl 63;
+
+type
+  TCellKey = record
+    Slot, Generation: LongWord;
+  end;
+
+function PackCellKey(const K: TCellKey): QWord;
+function UnpackCellKey(Encoded: QWord): TCellKey;
+function TrackedKeySlot(EncodedKey: QWord): LongWord;
+function TrackedKeyVersion(VersionSnap: QWord): QWord;
+
 type
   TTrackedCellRead = record
     CellId: LongWord;
@@ -78,6 +91,27 @@ procedure LatestPublish(var L: TLatestStamp; const NewVal: string);
 function LatestPoll(const L: TLatestStamp; var SeenVersion: QWord; out OutVal: string): Boolean;
 
 implementation
+
+function PackCellKey(const K: TCellKey): QWord;
+begin
+  Result := (QWord(K.Slot) shl 32) or QWord(K.Generation);
+end;
+
+function UnpackCellKey(Encoded: QWord): TCellKey;
+begin
+  Result.Slot := LongWord(Encoded shr 32);
+  Result.Generation := LongWord(Encoded and $FFFFFFFF);
+end;
+
+function TrackedKeySlot(EncodedKey: QWord): LongWord;
+begin
+  Result := UnpackCellKey(EncodedKey).Slot;
+end;
+
+function TrackedKeyVersion(VersionSnap: QWord): QWord;
+begin
+  Result := VersionSnap and not LUNI_TRACKED_DEAD;
+end;
 
 var
   GNextCellId: LongWord = 1;

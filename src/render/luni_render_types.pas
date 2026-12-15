@@ -9,7 +9,7 @@ unit luni_render_types;
 interface
 
 uses
-  Math, luni_core_color, luni_image_place;
+  Math, luni_core_color, luni_core_blend_mode, luni_image_place;
 
 type
   TLuniKind = (
@@ -74,8 +74,10 @@ function MakeDashedBorderInstance(X, Y, W, H, Radius, BorderW, Dash, Gap, Phase:
 function MakeRadialGradientInstance(X, Y, W, H, Radius, CenterX, CenterY, RadiusX, RadiusY: Single;
   Mode: Integer; AngleRad: Single; const C0, C1: TColorLuni;
   ClipX0, ClipY0, ClipX1, ClipY1: Single): TLuniInstance;
+function InstanceLayerBlendMode(const Inst: TLuniInstance): TBlendMode;
+function InstanceLayerOpacity(const Inst: TLuniInstance): Single;
 function MakeLayerStartInstance(X, Y, W, H, Opacity, AngleRad, PivotX, PivotY: Single;
-  ClipX0, ClipY0, ClipX1, ClipY1: Single): TLuniInstance;
+  ClipX0, ClipY0, ClipX1, ClipY1: Single; BlendMode: TBlendMode = bmNormal): TLuniInstance;
 function MakeLayerEndInstance: TLuniInstance;
 function MakeBackdropBlurInstance(X, Y, W, H, Radius, Sigma: Single; const Tint: TColorLuni;
   ClipX0, ClipY0, ClipX1, ClipY1: Single): TLuniInstance;
@@ -330,8 +332,36 @@ begin
   Result.Clip[0] := ClipX0; Result.Clip[1] := ClipY0; Result.Clip[2] := ClipX1; Result.Clip[3] := ClipY1;
 end;
 
+function InstanceLayerBlendMode(const Inst: TLuniInstance): TBlendMode;
+var
+  Flags: LongWord;
+  Raw: Byte;
+begin
+  Result := bmNormal;
+  if Round(Inst.Params[1]) <> Ord(lkLayer) then Exit;
+  Flags := Trunc(Inst.Params[0]);
+  if (Inst.Params[0] < 0.0) or (Inst.Params[0] > 65535.0) or (Frac(Inst.Params[0]) <> 0.0) then
+    Exit;
+  Raw := Byte(Flags shr 1);
+  if not BlendModeFromU8(Raw, Result) then
+    Result := bmNormal;
+end;
+
+function InstanceLayerOpacity(const Inst: TLuniInstance): Single;
+begin
+  if Round(Inst.Params[1]) <> Ord(lkLayer) then
+    Exit(1.0);
+  if Inst.Fill[3] > 0.0 then
+    Result := Inst.Fill[3]
+  else
+    Result := EnsureRange(Inst.Params[0], 0.0, 1.0);
+end;
+
 function MakeLayerStartInstance(X, Y, W, H, Opacity, AngleRad, PivotX, PivotY: Single;
-  ClipX0, ClipY0, ClipX1, ClipY1: Single): TLuniInstance;
+  ClipX0, ClipY0, ClipX1, ClipY1: Single; BlendMode: TBlendMode = bmNormal): TLuniInstance;
+var
+  Flags: LongWord;
+  Op: Single;
 begin
   Result := Default(TLuniInstance);
   Result.Rect[0] := X; Result.Rect[1] := Y; Result.Rect[2] := W; Result.Rect[3] := H;
@@ -339,7 +369,10 @@ begin
   Result.Border[1] := AngleRad;
   Result.Border[2] := PivotX;
   Result.Border[3] := PivotY;
-  Result.Params[0] := EnsureRange(Opacity, 0.0, 1.0);
+  Op := EnsureRange(Opacity, 0.0, 1.0);
+  Result.Fill[3] := Op;
+  Flags := (LongWord(BlendModeAsU8(BlendMode)) shl 1);
+  Result.Params[0] := Flags;
   Result.Params[1] := Ord(lkLayer);
   Result.Params[2] := 0.5;
   Result.Params[3] := 1.0;

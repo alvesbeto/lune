@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "description": "Luni kit-gallery scenes compared to Rune kit-gallery via GPU snaps (content bbox).",
+  "default_size": "720x480",
+  "scenes": [
+    { "id": "ui-button--playground", "size": "720x300" },
+    { "id": "ui-button--variants", "size": "720x300" },
+    { "id": "ui-switch--basic", "size": "720x300" },
+    { "id": "ui-checkbox--basic", "size": "720x300" },
+    { "id": "ui-slider--basic", "rune_id": "rune-slider--basic", "size": "720x300" },
+    { "id": "components-progress--basic", "size": "720x360" },
+    { "id": "ui-segmented-control--basic", "size": "720x300" },
+    { "id": "ui-accordion--basic", "size": "720x400" },
+    { "id": "ui-badge--basic", "size": "720x300" },
+    { "id": "ui-text-input--playground", "size": "720x360" },
+    { "id": "ui-select--playground", "size": "720x400" },
+    { "id": "ui-select--grouped", "size": "720x480" },
+    { "id": "ui-text-input--states", "size": "720x480" },
+    { "id": "ui-menu--rich", "size": "720x480" },
+    { "id": "components-card--warning", "size": "720x480" },
+    { "id": "ui-button--all-states", "size": "720x480" },
+    { "id": "ui-dialog--basic", "size": "720x480" },
+    { "id": "ui-toast--all-examples", "size": "720x480" },
+    { "id": "rune-markdown--basic", "size": "720x480" },
+    { "id": "rune-diff--custom", "size": "720x480" }
+  ]
+}

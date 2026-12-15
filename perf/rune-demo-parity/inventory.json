@@ -1,0 +1,604 @@
+{
+  "count": 115,
+  "images": [
+    {
+      "path": "fx/blend.png",
+      "kind": "fx",
+      "bytes": 908373
+    },
+    {
+      "path": "fx/distort-reduced.png",
+      "kind": "fx",
+      "bytes": 181296
+    },
+    {
+      "path": "fx/distort.png",
+      "kind": "fx",
+      "bytes": 769417
+    },
+    {
+      "path": "fx/dither-reduced.png",
+      "kind": "fx",
+      "bytes": 96480
+    },
+    {
+      "path": "fx/dither.png",
+      "kind": "fx",
+      "bytes": 520892
+    },
+    {
+      "path": "fx/electric-reduced.png",
+      "kind": "fx",
+      "bytes": 159982
+    },
+    {
+      "path": "fx/electric.png",
+      "kind": "fx",
+      "bytes": 686264
+    },
+    {
+      "path": "fx/extras-reduced.png",
+      "kind": "fx",
+      "bytes": 172827
+    },
+    {
+      "path": "fx/extras.png",
+      "kind": "fx",
+      "bytes": 750151
+    },
+    {
+      "path": "fx/fill-presets-reduced.png",
+      "kind": "fx",
+      "bytes": 230528
+    },
+    {
+      "path": "fx/fill-presets.png",
+      "kind": "fx",
+      "bytes": 883892
+    },
+    {
+      "path": "fx/fills-reduced.png",
+      "kind": "fx",
+      "bytes": 235920
+    },
+    {
+      "path": "fx/fills.png",
+      "kind": "fx",
+      "bytes": 853419
+    },
+    {
+      "path": "fx/fire-reduced.png",
+      "kind": "fx",
+      "bytes": 160781
+    },
+    {
+      "path": "fx/fire.png",
+      "kind": "fx",
+      "bytes": 687398
+    },
+    {
+      "path": "fx/fluted-glass-reduced.png",
+      "kind": "fx",
+      "bytes": 159248
+    },
+    {
+      "path": "fx/fluted-glass.png",
+      "kind": "fx",
+      "bytes": 689945
+    },
+    {
+      "path": "fx/glow-reduced.png",
+      "kind": "fx",
+      "bytes": 169760
+    },
+    {
+      "path": "fx/glow-strip.png",
+      "kind": "fx",
+      "bytes": 925617
+    },
+    {
+      "path": "fx/glow.png",
+      "kind": "fx",
+      "bytes": 718628
+    },
+    {
+      "path": "fx/grain-gradient-reduced.png",
+      "kind": "fx",
+      "bytes": 345724
+    },
+    {
+      "path": "fx/grain-gradient.png",
+      "kind": "fx",
+      "bytes": 1600181
+    },
+    {
+      "path": "fx/in-layer.png",
+      "kind": "fx",
+      "bytes": 41539
+    },
+    {
+      "path": "fx/liquid-metal-reduced.png",
+      "kind": "fx",
+      "bytes": 213691
+    },
+    {
+      "path": "fx/liquid-metal-strip.png",
+      "kind": "fx",
+      "bytes": 1185584
+    },
+    {
+      "path": "fx/liquid-metal.png",
+      "kind": "fx",
+      "bytes": 826271
+    },
+    {
+      "path": "fx/mesh-gradient-reduced.png",
+      "kind": "fx",
+      "bytes": 165335
+    },
+    {
+      "path": "fx/mesh-gradient.png",
+      "kind": "fx",
+      "bytes": 693800
+    },
+    {
+      "path": "fx/motion-reduced.png",
+      "kind": "fx",
+      "bytes": 134989
+    },
+    {
+      "path": "fx/motion.png",
+      "kind": "fx",
+      "bytes": 604451
+    },
+    {
+      "path": "fx/plastic.png",
+      "kind": "fx",
+      "bytes": 737577
+    },
+    {
+      "path": "fx/pulse-reduced.png",
+      "kind": "fx",
+      "bytes": 136791
+    },
+    {
+      "path": "fx/pulse.png",
+      "kind": "fx",
+      "bytes": 659702
+    },
+    {
+      "path": "kit/diff-split-dark.png",
+      "kind": "kit_still",
+      "bytes": 242356
+    },
+    {
+      "path": "kit/diff-split-light.png",
+      "kind": "kit_still",
+      "bytes": 243921
+    },
+    {
+      "path": "kit/diff-unified-dark.png",
+      "kind": "kit_still",
+      "bytes": 242211
+    },
+    {
+      "path": "kit/diff-unified-light.png",
+      "kind": "kit_still",
+      "bytes": 241602
+    },
+    {
+      "path": "kit/diff-unified-scrolled.png",
+      "kind": "kit_still",
+      "bytes": 95839
+    },
+    {
+      "path": "kit/glyphs.png",
+      "kind": "kit_still",
+      "bytes": 103804
+    },
+    {
+      "path": "kit/index-dark.png",
+      "kind": "kit_still",
+      "bytes": 97576
+    },
+    {
+      "path": "kit/index-light.png",
+      "kind": "kit_still",
+      "bytes": 98565
+    },
+    {
+      "path": "kit/markdown-code-dark.png",
+      "kind": "kit_still",
+      "bytes": 324215
+    },
+    {
+      "path": "kit/markdown-code-light.png",
+      "kind": "kit_still",
+      "bytes": 326673
+    },
+    {
+      "path": "kit/pills-styled.png",
+      "kind": "kit_still",
+      "bytes": 118225
+    },
+    {
+      "path": "kit/popup-list.png",
+      "kind": "kit_still",
+      "bytes": 66404
+    },
+    {
+      "path": "kit/rich-editor.png",
+      "kind": "kit_still",
+      "bytes": 118924
+    },
+    {
+      "path": "kit/scroll-x.png",
+      "kind": "kit_still",
+      "bytes": 127180
+    },
+    {
+      "path": "kit/shell-dark.png",
+      "kind": "kit_still",
+      "bytes": 184125
+    },
+    {
+      "path": "kit/shell-light.png",
+      "kind": "kit_still",
+      "bytes": 185148
+    },
+    {
+      "path": "kit/shell-page.png",
+      "kind": "kit_still",
+      "bytes": 137610
+    },
+    {
+      "path": "kit/shell-peek.png",
+      "kind": "kit_still",
+      "bytes": 162892
+    },
+    {
+      "path": "kit/side-components-card--warning-dark.png",
+      "kind": "kit_side",
+      "bytes": 42541,
+      "story": "components-card--warning",
+      "scheme": "dark"
+    },
+    {
+      "path": "kit/side-components-card--warning-light.png",
+      "kind": "kit_side",
+      "bytes": 42510,
+      "story": "components-card--warning",
+      "scheme": "light"
+    },
+    {
+      "path": "kit/side-ui-button--all-states-dark.png",
+      "kind": "kit_side",
+      "bytes": 433125,
+      "story": "ui-button--all-states",
+      "scheme": "dark"
+    },
+    {
+      "path": "kit/side-ui-button--all-states-light.png",
+      "kind": "kit_side",
+      "bytes": 432225,
+      "story": "ui-button--all-states",
+      "scheme": "light"
+    },
+    {
+      "path": "kit/side-ui-menu--rich-dark.png",
+      "kind": "kit_side",
+      "bytes": 74591,
+      "story": "ui-menu--rich",
+      "scheme": "dark"
+    },
+    {
+      "path": "kit/side-ui-menu--rich-light.png",
+      "kind": "kit_side",
+      "bytes": 74877,
+      "story": "ui-menu--rich",
+      "scheme": "light"
+    },
+    {
+      "path": "kit/side-ui-select--grouped-dark.png",
+      "kind": "kit_side",
+      "bytes": 63014,
+      "story": "ui-select--grouped",
+      "scheme": "dark"
+    },
+    {
+      "path": "kit/side-ui-select--grouped-light.png",
+      "kind": "kit_side",
+      "bytes": 63846,
+      "story": "ui-select--grouped",
+      "scheme": "light"
+    },
+    {
+      "path": "kit/side-ui-text-input--states-dark.png",
+      "kind": "kit_side",
+      "bytes": 83134,
+      "story": "ui-text-input--states",
+      "scheme": "dark"
+    },
+    {
+      "path": "kit/side-ui-text-input--states-light.png",
+      "kind": "kit_side",
+      "bytes": 76083,
+      "story": "ui-text-input--states",
+      "scheme": "light"
+    },
+    {
+      "path": "kit/side-ui-toast--all-examples-dark.png",
+      "kind": "kit_side",
+      "bytes": 150498,
+      "story": "ui-toast--all-examples",
+      "scheme": "dark"
+    },
+    {
+      "path": "kit/side-ui-toast--all-examples-light.png",
+      "kind": "kit_side",
+      "bytes": 150861,
+      "story": "ui-toast--all-examples",
+      "scheme": "light"
+    },
+    {
+      "path": "kit/table-dark.png",
+      "kind": "kit_still",
+      "bytes": 226049
+    },
+    {
+      "path": "kit/table-light.png",
+      "kind": "kit_still",
+      "bytes": 229448
+    },
+    {
+      "path": "kit/tree-dark.png",
+      "kind": "kit_still",
+      "bytes": 93497
+    },
+    {
+      "path": "kit/tree-light.png",
+      "kind": "kit_still",
+      "bytes": 94331
+    },
+    {
+      "path": "lab/flashlight.png",
+      "kind": "lab",
+      "bytes": 862745
+    },
+    {
+      "path": "lab/keys.png",
+      "kind": "lab",
+      "bytes": 877017
+    },
+    {
+      "path": "lab/lens.png",
+      "kind": "lab",
+      "bytes": 731025
+    },
+    {
+      "path": "lab/pulses.png",
+      "kind": "lab",
+      "bytes": 757057
+    },
+    {
+      "path": "light/chat.png",
+      "kind": "light",
+      "bytes": 2540750
+    },
+    {
+      "path": "light/emissive.png",
+      "kind": "light",
+      "bytes": 2395199
+    },
+    {
+      "path": "light/flashlight.png",
+      "kind": "light",
+      "bytes": 1903361
+    },
+    {
+      "path": "light/godrays.png",
+      "kind": "light",
+      "bytes": 2574066
+    },
+    {
+      "path": "light/raised.png",
+      "kind": "light",
+      "bytes": 2462895
+    },
+    {
+      "path": "motion/curves.png",
+      "kind": "motion",
+      "bytes": 143375
+    },
+    {
+      "path": "motion/presence-and-paths.png",
+      "kind": "motion",
+      "bytes": 176542
+    },
+    {
+      "path": "motion/press.png",
+      "kind": "motion",
+      "bytes": 19841
+    },
+    {
+      "path": "motion/retarget.png",
+      "kind": "motion",
+      "bytes": 172037
+    },
+    {
+      "path": "motion/swiftui.png",
+      "kind": "motion",
+      "bytes": 178843
+    },
+    {
+      "path": "motion/tokens.png",
+      "kind": "motion",
+      "bytes": 209411
+    },
+    {
+      "path": "opencode/home.png",
+      "kind": "opencode",
+      "bytes": 219383
+    },
+    {
+      "path": "opencode/session-bottom.png",
+      "kind": "opencode",
+      "bytes": 279497
+    },
+    {
+      "path": "opencode/session-light.png",
+      "kind": "opencode",
+      "bytes": 282646
+    },
+    {
+      "path": "opencode/session-top.png",
+      "kind": "opencode",
+      "bytes": 280389
+    },
+    {
+      "path": "opencode/sidebar-closed.png",
+      "kind": "opencode",
+      "bytes": 218054
+    },
+    {
+      "path": "opencode/sidebar-status.png",
+      "kind": "opencode",
+      "bytes": 286296
+    },
+    {
+      "path": "opencode/streaming.png",
+      "kind": "opencode",
+      "bytes": 265451
+    },
+    {
+      "path": "opencode/switch-strip.png",
+      "kind": "opencode",
+      "bytes": 1020741
+    },
+    {
+      "path": "rune-poster.png",
+      "kind": "rune-poster.png",
+      "bytes": 524220
+    },
+    {
+      "path": "settings-dark.png",
+      "kind": "settings-dark.png",
+      "bytes": 77856
+    },
+    {
+      "path": "settings-light.png",
+      "kind": "settings-light.png",
+      "bytes": 81330
+    },
+    {
+      "path": "sticky-headers.png",
+      "kind": "sticky-headers.png",
+      "bytes": 122669
+    },
+    {
+      "path": "text/inter-dark-1x.png",
+      "kind": "text",
+      "bytes": 64622
+    },
+    {
+      "path": "text/inter-dark-2x.png",
+      "kind": "text",
+      "bytes": 144626
+    },
+    {
+      "path": "text/inter-diff-dark-1x.png",
+      "kind": "text",
+      "bytes": 33651
+    },
+    {
+      "path": "text/inter-diff-dark-2x.png",
+      "kind": "text",
+      "bytes": 72458
+    },
+    {
+      "path": "text/inter-diff-light-1x.png",
+      "kind": "text",
+      "bytes": 32710
+    },
+    {
+      "path": "text/inter-diff-light-2x.png",
+      "kind": "text",
+      "bytes": 65900
+    },
+    {
+      "path": "text/inter-light-1x.png",
+      "kind": "text",
+      "bytes": 64183
+    },
+    {
+      "path": "text/inter-light-2x.png",
+      "kind": "text",
+      "bytes": 145942
+    },
+    {
+      "path": "text/inter-phases-1x.png",
+      "kind": "text",
+      "bytes": 17987
+    },
+    {
+      "path": "text/inter-phases-2x.png",
+      "kind": "text",
+      "bytes": 32688
+    },
+    {
+      "path": "text/sf-dark-1x.png",
+      "kind": "text",
+      "bytes": 62134
+    },
+    {
+      "path": "text/sf-dark-2x.png",
+      "kind": "text",
+      "bytes": 140082
+    },
+    {
+      "path": "text/sf-diff-dark-1x.png",
+      "kind": "text",
+      "bytes": 32521
+    },
+    {
+      "path": "text/sf-diff-dark-2x.png",
+      "kind": "text",
+      "bytes": 70470
+    },
+    {
+      "path": "text/sf-diff-light-1x.png",
+      "kind": "text",
+      "bytes": 32132
+    },
+    {
+      "path": "text/sf-diff-light-2x.png",
+      "kind": "text",
+      "bytes": 65990
+    },
+    {
+      "path": "text/sf-light-1x.png",
+      "kind": "text",
+      "bytes": 62022
+    },
+    {
+      "path": "text/sf-light-2x.png",
+      "kind": "text",
+      "bytes": 141090
+    },
+    {
+      "path": "text/sf-phases-1x.png",
+      "kind": "text",
+      "bytes": 16549
+    },
+    {
+      "path": "text/sf-phases-2x.png",
+      "kind": "text",
+      "bytes": 31037
+    },
+    {
+      "path": "text/ui-crops.png",
+      "kind": "text",
+      "bytes": 58941
+    }
+  ]
+}

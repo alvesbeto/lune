@@ -58,6 +58,9 @@ function ResolveAppDirs(const AppId: string): TAppDirs;
 
 implementation
 
+var
+  GPrefsTmpSeq: QWord = 0;
+
 function IsAbsPath(const P: string): Boolean;
 begin
   Result := (P <> '') and ((P[1] = '/') or ((Length(P) >= 3) and (P[2] = ':')));
@@ -65,19 +68,25 @@ end;
 
 function SanitizeAppId(const AppId: string): string;
 var
-  I: Integer;
+  Src, Id: string;
+  I, NewLen: Integer;
   Ch: Char;
 begin
-  if AppId = '' then Exit('app');
-  Result := '';
-  for I := 1 to Length(AppId) do
+  Src := Trim(AppId);
+  Id := '';
+  for I := 1 to Length(Src) do
   begin
-    Ch := AppId[I];
-    if Ch in ['A'..'Z', 'a'..'z', '0'..'9', '.', '-', '_'] then
-      Result := Result + Ch
+    Ch := Src[I];
+    if (Ord(Ch) < 32) or (Ch in ['/', '\', ':', '*', '?', '"', '<', '>', '|']) then
+      Id := Id + '_'
     else
-      Result := Result + '_';
+      Id := Id + Ch;
   end;
+  NewLen := Length(Id);
+  while (NewLen > 0) and ((Id[NewLen] = '.') or (Id[NewLen] in [#9, #10, #13, ' '])) do
+    Dec(NewLen);
+  Id := Copy(Id, 1, NewLen);
+  if Id = '' then Result := 'app' else Result := Id;
 end;
 
 function ResolveRootedDirs(const RootPath, AppId: string): TAppDirs;
@@ -156,23 +165,58 @@ procedure TPrefsStore.Load;
 var
   SL: TStringList;
   Parsed: TJSONData;
+  Raw, BadPath: string;
 begin
   if (FFilePath = '') or (not FileExists(FFilePath)) then Exit;
   SL := TStringList.Create;
   try
     SL.LoadFromFile(FFilePath);
-    if Trim(SL.Text) = '' then Exit;
+    Raw := SL.Text;
+    if Trim(Raw) = '' then Exit;
     try
-      Parsed := GetJSON(SL.Text);
+      Parsed := GetJSON(Raw);
       if Parsed is TJSONObject then
       begin
         FRoot.Free;
         FRoot := TJSONObject(Parsed);
-      end
-      else
-        Parsed.Free;
+        Exit;
+      end;
+      Parsed.Free;
     except
-      { Preserve empty/previous store on corrupt JSON }
+    end;
+    BadPath := FFilePath + '.bad';
+    if not RenameFile(FFilePath, BadPath) then
+    begin
+      SL.SaveToFile(BadPath);
+      DeleteFile(FFilePath);
+    end;
+    FRoot.Free;
+    FRoot := TJSONObject.Create;
+  finally
+    SL.Free;
+  end;
+end;
+
+procedure WritePrefsAtomic(const Path: string; const JsonText: string);
+var
+  Dir, TmpPath: string;
+  SL: TStringList;
+begin
+  if Path = '' then Exit;
+  Dir := ExtractFileDir(Path);
+  if Dir <> '' then ForceDirectories(Dir);
+  TmpPath := Path + Format('.%d.%d.tmp', [GetProcessID, GPrefsTmpSeq]);
+  Inc(GPrefsTmpSeq);
+  SL := TStringList.Create;
+  try
+    SL.Text := JsonText;
+    SL.SaveToFile(TmpPath);
+    if FileExists(Path) then
+      DeleteFile(Path);
+    if not RenameFile(TmpPath, Path) then
+    begin
+      SL.SaveToFile(Path);
+      DeleteFile(TmpPath);
     end;
   finally
     SL.Free;
@@ -180,20 +224,9 @@ begin
 end;
 
 procedure TPrefsStore.Save;
-var
-  Dir: string;
-  SL: TStringList;
 begin
   if FFilePath = '' then Exit;
-  Dir := ExtractFileDir(FFilePath);
-  if Dir <> '' then ForceDirectories(Dir);
-  SL := TStringList.Create;
-  try
-    SL.Text := FRoot.FormatJSON;
-    SL.SaveToFile(FFilePath);
-  finally
-    SL.Free;
-  end;
+  WritePrefsAtomic(FFilePath, FRoot.FormatJSON);
 end;
 
 function TPrefsStore.HasKey(const Key: string): Boolean;

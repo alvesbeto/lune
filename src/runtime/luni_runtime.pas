@@ -12,14 +12,16 @@ interface
 
 uses
   SysUtils, Classes, Math,
-  luni_core_color, luni_core_tok, luni_core_shape, luni_core_live,
+  luni_core_color, luni_core_blend_mode, luni_core_color_matrix, luni_core_tok,
+  luni_core_shape, luni_core_live, luni_core_growth,
   luni_motion_spring, luni_motion_store,
   luni_taffy, luni_image_place, luni_image, luni_text_layout, luni_text,
   luni_render_types, luni_ref, luni_el, luni_tx, luni_edit, luni_clipboard, luni_input_dispatch,
   luni_touch_hold, luni_touch_machine, luni_touch_claim, luni_virtual_anchor, luni_virtual_window,
   luni_motion_gesture,
   luni_edge_drag,
-  luni_autoscroll, luni_titlebar_press, luni_virtual_append;
+  luni_autoscroll, luni_titlebar_press, luni_virtual_append, luni_runtime_growth,
+  luni_core_marks;
 
 type
   TLuniEnv = record
@@ -193,6 +195,9 @@ type
     LiveOffsetYPtr: PLiveFloat;
     UsesLayer: Boolean;
     LayerAlpha: Single;
+    LayerBlendMode: TBlendMode;
+    HasColorMatrix: Boolean;
+    ColorMatrixFilter: TColorMatrix;
     RotateRad: Single;
     HasBackdropBlur: Boolean;
     BlurSigma: Single;
@@ -206,6 +211,10 @@ type
     VirtualVersion: QWord;
     VirtualOverscanVp: Single;
     VirtualAppendOnly: Boolean;
+    IsGrowthStack: Boolean;
+    UseRowGrow: Boolean;
+    RowStreaming: Boolean;
+    RowGrow: TGrowTrack;
   end;
 
   TMeasuredNode = record
@@ -519,8 +528,10 @@ type
     procedure SetViewport(W, H: Single);
     function HasActiveMotion: Boolean;
     procedure Frame(Dt: Double);
+    procedure StepGrowthRows(Dt: Double);
     function Find(const Key: string; out X, Y: Single): Boolean;
     function Presented(const Key: string; out R: TRectLuni): Boolean;
+    function RowGrowTrack(const Key: string; out T: TGrowTrack): Boolean;
     function FindLayout(const Key: string; out R: TRectLuni): Boolean;
     function Cx: TLuniCx;
     procedure PointerMove(X, Y: Single);
@@ -628,6 +639,76 @@ function DefaultEnv: TLuniEnv;
 begin
   Result.SystemDark := True;
   Result.Scale := 2.0;
+end;
+
+function NodeColorFiltered(const C: TColorLuni; const M: TColorMatrix): TColorLuni;
+var
+  P: TColorPort;
+begin
+  Result := C;
+  if ColorMatrixIsIdentity(M) then Exit;
+  P.R := C.R;
+  P.G := C.G;
+  P.B := C.B;
+  P.A := C.A;
+  P := ColorMatrixApplyColor(M, P);
+  Result.R := P.R;
+  Result.G := P.G;
+  Result.B := P.B;
+  Result.A := P.A;
+end;
+
+procedure ResolveInheritedColorMatrices(var Nodes: array of TRetainedNode; Count: Integer);
+var
+  I, Par: Integer;
+  OwnHas, ParHas: Boolean;
+  OwnM, ParM, Eff: TColorMatrix;
+begin
+  for I := 0 to Count - 1 do
+  begin
+    OwnHas := Nodes[I].HasColorMatrix;
+    if OwnHas then
+      OwnM := Nodes[I].ColorMatrixFilter;
+    Par := Nodes[I].ParentIdx;
+    ParHas := False;
+    if Par >= 0 then
+    begin
+      ParHas := Nodes[Par].HasColorMatrix;
+      if ParHas then
+        ParM := Nodes[Par].ColorMatrixFilter;
+    end;
+
+    if not OwnHas and not ParHas then
+    begin
+      Nodes[I].HasColorMatrix := False;
+      Continue;
+    end;
+    if OwnHas and (not ParHas) then
+    begin
+      if ColorMatrixIsIdentity(OwnM) then
+        Nodes[I].HasColorMatrix := False
+      else
+      begin
+        Nodes[I].HasColorMatrix := True;
+        Nodes[I].ColorMatrixFilter := OwnM;
+      end;
+      Continue;
+    end;
+    if (not OwnHas) and ParHas then
+    begin
+      Nodes[I].HasColorMatrix := True;
+      Nodes[I].ColorMatrixFilter := ParM;
+      Continue;
+    end;
+    Eff := ColorMatrixThen(OwnM, ParM);
+    if ColorMatrixIsIdentity(Eff) then
+      Nodes[I].HasColorMatrix := False
+    else
+    begin
+      Nodes[I].HasColorMatrix := True;
+      Nodes[I].ColorMatrixFilter := Eff;
+    end;
+  end;
 end;
 
 procedure TextLeafMeasure(NodeId: TSlotId; UserData: Pointer; MaxWidth: Single; out OutW, OutH: Single);
@@ -791,6 +872,7 @@ begin
     if (FNodes[I].LiveOpacityPtr <> nil) and FNodes[I].LiveOpacityPtr^.Dirty then Exit(True);
     if (FNodes[I].LiveOffsetXPtr <> nil) and FNodes[I].LiveOffsetXPtr^.Dirty then Exit(True);
     if (FNodes[I].LiveOffsetYPtr <> nil) and FNodes[I].LiveOffsetYPtr^.Dirty then Exit(True);
+    if FNodes[I].UseRowGrow and GrowMoving(FNodes[I].RowGrow) then Exit(True);
   end;
   for I := 0 to High(FScrolls) do
   begin
@@ -1385,6 +1467,9 @@ begin
       NewNodes[I].LiveOffsetYPtr := El.LiveOffsetYPtr;
       NewNodes[I].UsesLayer := El.UsesLayer;
       NewNodes[I].LayerAlpha := El.LayerAlphaVal;
+      NewNodes[I].LayerBlendMode := El.LayerBlendModeVal;
+      NewNodes[I].HasColorMatrix := El.HasColorMatrixVal;
+      NewNodes[I].ColorMatrixFilter := El.ColorMatrixVal;
       NewNodes[I].RotateRad := El.RotateRad;
       NewNodes[I].HasBackdropBlur := El.HasBackdropBlur;
       NewNodes[I].BlurSigma := El.BlurSigma;
@@ -1392,6 +1477,10 @@ begin
       NewNodes[I].ParentIdx := Measured[I].ParentIdx;
       NewNodes[I].FirstChild := Measured[I].FirstChild;
       NewNodes[I].NextSibling := Measured[I].NextSibling;
+      NewNodes[I].IsGrowthStack := El.IsGrowthStack;
+      NewNodes[I].UseRowGrow := (Measured[I].ParentIdx >= 0) and
+        NewNodes[Measured[I].ParentIdx].IsGrowthStack;
+      NewNodes[I].RowStreaming := El.IsStreaming;
 
       MatchedInherited := False;
       OldIdx := FindRetainedById(NewNodes[I].StableId);
@@ -1403,6 +1492,8 @@ begin
         NewNodes[I].TrackH := FNodes[OldIdx].TrackH;
         NewNodes[I].TrackRadius := FNodes[OldIdx].TrackRadius;
         NewNodes[I].TrackFill := FNodes[OldIdx].TrackFill;
+        if NewNodes[I].UseRowGrow then
+          NewNodes[I].RowGrow := FNodes[OldIdx].RowGrow;
       end
       else if NewNodes[I].MatchedKey <> '' then
       begin
@@ -1450,14 +1541,31 @@ begin
       else if MatchedInherited then EffMotion := SpringSnappy
       else EffMotion := SpringNone;
 
+      if NewNodes[I].UseRowGrow then
+      begin
+        if OldIdx < 0 then
+          NewNodes[I].RowGrow := GrowTrackSettled(NewNodes[I].TargetRect.H);
+        if NewNodes[I].RowStreaming then
+        begin
+          GrowTrackSetKind(NewNodes[I].RowGrow, True, False);
+          NewNodes[I].ClipContent := True;
+        end;
+        GrowTrackRetarget(NewNodes[I].RowGrow, NewNodes[I].TargetRect.H);
+      end;
+
       Instant := (not FHasCommittedOnce) or FForceInstantCommit;
       TrackAnimateScalar(NewNodes[I].TrackX, NewNodes[I].TargetRect.X, EffMotion, FClock, Instant);
       TrackAnimateScalar(NewNodes[I].TrackY, NewNodes[I].TargetRect.Y, EffMotion, FClock, Instant);
       TrackAnimateScalar(NewNodes[I].TrackW, NewNodes[I].TargetRect.W, EffMotion, FClock, Instant);
-      TrackAnimateScalar(NewNodes[I].TrackH, NewNodes[I].TargetRect.H, EffMotion, FClock, Instant);
+      if NewNodes[I].UseRowGrow then
+        TrackSetScalar(NewNodes[I].TrackH, NewNodes[I].RowGrow.H)
+      else
+        TrackAnimateScalar(NewNodes[I].TrackH, NewNodes[I].TargetRect.H, EffMotion, FClock, Instant);
       TrackAnimateScalar(NewNodes[I].TrackRadius, NewNodes[I].TargetRadius, EffMotion, FClock, Instant);
       TrackAnimateColor(NewNodes[I].TrackFill, NewNodes[I].TargetFill, EffMotion, FClock, Instant);
     end;
+
+    ResolveInheritedColorMatrices(NewNodes, MeasuredCount);
 
     FNodes := NewNodes;
 
@@ -1560,7 +1668,8 @@ begin
       X * Scale, Y * Scale, W * Scale, H * Scale,
       FNodes[Idx].LayerAlpha, FNodes[Idx].RotateRad,
       (X + W * 0.5) * Scale, (Y + H * 0.5) * Scale,
-      ClipX0 * Scale, ClipY0 * Scale, ClipX1 * Scale, ClipY1 * Scale
+      ClipX0 * Scale, ClipY0 * Scale, ClipX1 * Scale, ClipY1 * Scale,
+      FNodes[Idx].LayerBlendMode
     );
     Len := Length(FInstances);
     SetLength(FInstances, Len + 1);
@@ -1577,6 +1686,19 @@ begin
   RadC0 := FNodes[Idx].RadialC0; RadC0.A := RadC0.A * EffAlpha;
   RadC1 := FNodes[Idx].RadialC1; RadC1.A := RadC1.A * EffAlpha;
   InsC := FNodes[Idx].InsetColor; InsC.A := InsC.A * EffAlpha;
+
+  if FNodes[Idx].HasColorMatrix then
+  begin
+    FillC := NodeColorFiltered(FillC, FNodes[Idx].ColorMatrixFilter);
+    BdrC := NodeColorFiltered(BdrC, FNodes[Idx].ColorMatrixFilter);
+    TxtC := NodeColorFiltered(TxtC, FNodes[Idx].ColorMatrixFilter);
+    ShdC := NodeColorFiltered(ShdC, FNodes[Idx].ColorMatrixFilter);
+    GradC0 := NodeColorFiltered(GradC0, FNodes[Idx].ColorMatrixFilter);
+    GradC1 := NodeColorFiltered(GradC1, FNodes[Idx].ColorMatrixFilter);
+    RadC0 := NodeColorFiltered(RadC0, FNodes[Idx].ColorMatrixFilter);
+    RadC1 := NodeColorFiltered(RadC1, FNodes[Idx].ColorMatrixFilter);
+    InsC := NodeColorFiltered(InsC, FNodes[Idx].ColorMatrixFilter);
+  end;
 
   if FNodes[Idx].HasShadow and (ShdC.A > 0.001) then
   begin
@@ -1859,17 +1981,8 @@ begin
     end;
   end;
 
-  if FNodes[Idx].ClipContent then
-  begin
-    CX0 := Max(ClipX0, X);
-    CY0 := Max(ClipY0, Y);
-    CX1 := Min(ClipX1, X + W);
-    CY1 := Min(ClipY1, Y + H);
-  end
-  else
-  begin
-    CX0 := ClipX0; CY0 := ClipY0; CX1 := ClipX1; CY1 := ClipY1;
-  end;
+  GrowthRowChildClipRect(FNodes[Idx].ClipContent, FNodes[Idx].UseRowGrow, FNodes[Idx].RowGrow,
+    X, Y, W, H, ClipX0, ClipY0, ClipX1, ClipY1, CX0, CY0, CX1, CY1);
 
   ChildOffY := Y;
   if FNodes[Idx].ScrollY then
@@ -1948,6 +2061,25 @@ begin
   end;
 end;
 
+procedure TLuniRuntime.StepGrowthRows(Dt: Double);
+var
+  I: Integer;
+  Spring: TSpring;
+  Edge: TStreamEdge;
+begin
+  if Dt <= 0.0 then Exit;
+  Spring := SpringNew(GROWTH_SPRING_DURATION, 0.0);
+  if FHasActiveSpring then
+    Spring := FActiveSpring;
+  Edge := StreamEdgeFeather;
+  for I := 0 to High(FNodes) do
+  begin
+    if not FNodes[I].UseRowGrow then Continue;
+    GrowthRuntimeAdvanceTrack(FNodes[I].RowGrow, Dt, Spring, Edge);
+    TrackSetScalar(FNodes[I].TrackH, FNodes[I].RowGrow.H);
+  end;
+end;
+
 procedure TLuniRuntime.Frame(Dt: Double);
 var
   I: Integer;
@@ -1968,6 +2100,8 @@ begin
   if FNeedsCommit then
     MeasureAndApply;
   if Dt > 0.0 then
+  begin
+    StepGrowthRows(Dt);
     for I := 0 to High(FNodes) do
     begin
       if FNodes[I].LiveOpacityPtr <> nil then
@@ -1977,7 +2111,13 @@ begin
       if FNodes[I].LiveOffsetYPtr <> nil then
         LiveFloatStep(FNodes[I].LiveOffsetYPtr^, Dt);
     end;
+  end;
   BuildInstances;
+  if Length(FInstances) > 0 then
+  begin
+    MarksOnDisplayAt(FClock);
+    MarksPresented;
+  end;
 end;
 
 function TLuniRuntime.Presented(const Key: string; out R: TRectLuni): Boolean;
@@ -2008,6 +2148,20 @@ begin
   R.Y := Y;
   R.W := TrackSampleScalar(FNodes[Idx].TrackW, FClock, Vel);
   R.H := TrackSampleScalar(FNodes[Idx].TrackH, FClock, Vel);
+  Result := True;
+end;
+
+function TLuniRuntime.RowGrowTrack(const Key: string; out T: TGrowTrack): Boolean;
+var
+  Idx: Integer;
+begin
+  Idx := FindRetainedByKey(Key);
+  if (Idx < 0) or (not FNodes[Idx].UseRowGrow) then
+  begin
+    T := GrowTrackSettled(0.0);
+    Exit(False);
+  end;
+  T := FNodes[Idx].RowGrow;
   Result := True;
 end;
 
@@ -2812,15 +2966,8 @@ begin
   NW := TrackSampleScalar(FNodes[Idx].TrackW, FClock, Vel);
   NH := TrackSampleScalar(FNodes[Idx].TrackH, FClock, Vel);
   if (X < ClipX0) or (X > ClipX1) or (Y < ClipY0) or (Y > ClipY1) then Exit;
-  if FNodes[Idx].ClipContent then
-  begin
-    CX0 := Max(ClipX0, NX); CY0 := Max(ClipY0, NY);
-    CX1 := Min(ClipX1, NX + NW); CY1 := Min(ClipY1, NY + NH);
-  end
-  else
-  begin
-    CX0 := ClipX0; CY0 := ClipY0; CX1 := ClipX1; CY1 := ClipY1;
-  end;
+  GrowthRowChildClipRect(FNodes[Idx].ClipContent, FNodes[Idx].UseRowGrow, FNodes[Idx].RowGrow,
+    NX, NY, NW, NH, ClipX0, ClipY0, ClipX1, ClipY1, CX0, CY0, CX1, CY1);
   ChildOffY := NY;
   if FNodes[Idx].ScrollY then
     ChildOffY := NY - CurrentScrollY(FNodes[Idx].StableId);
@@ -3433,15 +3580,8 @@ begin
   InClip := (X >= ClipX0) and (X <= ClipX1) and (Y >= ClipY0) and (Y <= ClipY1);
   if not InClip then Exit;
 
-  if FNodes[Idx].ClipContent then
-  begin
-    CX0 := Max(ClipX0, NX); CY0 := Max(ClipY0, NY);
-    CX1 := Min(ClipX1, NX + NW); CY1 := Min(ClipY1, NY + NH);
-  end
-  else
-  begin
-    CX0 := ClipX0; CY0 := ClipY0; CX1 := ClipX1; CY1 := ClipY1;
-  end;
+  GrowthRowChildClipRect(FNodes[Idx].ClipContent, FNodes[Idx].UseRowGrow, FNodes[Idx].RowGrow,
+    NX, NY, NW, NH, ClipX0, ClipY0, ClipX1, ClipY1, CX0, CY0, CX1, CY1);
 
   ChildOffY := NY;
   if FNodes[Idx].ScrollY then

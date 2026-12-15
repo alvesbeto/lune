@@ -7,7 +7,8 @@ program test_luni;
   PNG round-trip, and Hello switch tap + spring motion. Zero LCL. }
 
 uses
-  SysUtils, Math, luni, luni_core_color, luni_core_machine, luni_core_shape,
+  SysUtils, Math, luni, luni_core_color, luni_core_blend_mode, luni_core_color_matrix,
+  luni_core_machine, luni_core_diagnostic, luni_core_shape, luni_core_stroke,
   luni_core_live, luni_core_gradient, luni_core_prefs, luni_core_tracked,
   luni_motion_easing, luni_motion_spring, luni_motion_gesture, luni_motion_keyframes,
   luni_motion_loop,
@@ -16,7 +17,8 @@ uses
   luni_window_wayland, luni_platform_host, luni_render_types,
   luni_ref, luni_tx, luni_input_dispatch, luni_touch_hold, luni_touch_machine, luni_edge_drag,
   luni_autoscroll, luni_virtual_places, luni_virtual_anchor,
-  luni_el, luni_runtime, luni_a11y, luni_highlights, luni_spell,
+  luni_el, luni_runtime, luni_runtime_growth, luni_core_marks, luni_core_growth,
+  luni_gpu_headless, luni_a11y, luni_highlights, luni_spell,
   luni_i18n, luni_fx, luni_mermaid, luni_notify, luni_perf, luni_media, luni_knobs;
 
 type
@@ -34,6 +36,11 @@ type
   TKitTestState = record
     Clicks: Integer;
     Edit: TLuniTextEdit;
+  end;
+
+  PGrowthRowSt = ^TGrowthRowSt;
+  TGrowthRowSt = record
+    TargetH: Single;
   end;
 
 procedure ToggleSwitch(StatePtr: Pointer);
@@ -101,12 +108,24 @@ procedure TestMachineSeq;
 var
   Seq: TLuniSeq;
   A1, A2: TLuniAttempt;
+  Eff: TEffects;
+  Items: TIntDynArray;
 begin
   SeqInit(Seq);
   A1 := SeqNext(Seq);
   A2 := SeqNext(Seq);
   Check((A1 = 1) and (A2 = 2) and (SeqCurrent(Seq) = 2), 'Seq must issue monotonic attempts');
-  WriteLn('[PASS] Machine fencing Seq/Attempt');
+  EffectsInitNone(Eff);
+  EffectsPush(Eff, 1);
+  EffectsPush(Eff, 2);
+  EffectsPush(Eff, 3);
+  EffectsClearMany(Eff);
+  Check(EffectsIsEmpty(Eff), 'Effects::Many with drained vec must be empty');
+  EffectsPush(Eff, 4);
+  Check(not EffectsIsEmpty(Eff), 'push after drain must not be empty');
+  Items := EffectsCollect(Eff);
+  Check((Length(Items) = 1) and (Items[0] = 4), 'drained-then-push parity');
+  WriteLn('[PASS] Machine Seq/Attempt + Effects buffer');
 end;
 
 procedure TestImagePipelineAndPngRoundTrip;
@@ -236,6 +255,35 @@ begin
   finally
     RT.Free;
   end;
+end;
+
+var
+  GDiagHookCount, GDiagTapCount: Integer;
+
+procedure DiagTestHook(const D: TLuniDiagnostic);
+begin
+  if D.Code = dcGpuNoAdapter then Inc(GDiagHookCount);
+end;
+
+procedure DiagTestTap(const D: TLuniDiagnostic);
+begin
+  if D.Code = dcGpuNoAdapter then Inc(GDiagTapCount);
+end;
+
+procedure TestDiagnosticHookTap;
+var
+  TapId: Integer;
+begin
+  GDiagHookCount := 0;
+  GDiagTapCount := 0;
+  OnDiagnostic(@DiagTestHook);
+  TapId := TapDiagnostics(@DiagTestTap);
+  EmitDiagnostic(dssGpu, dsError, dcGpuNoAdapter, '', 'e2e-probe', 'gpu_no_adapter');
+  Check(GDiagHookCount = 1, 'process hook must receive emit');
+  Check(GDiagTapCount = 1, 'scoped tap must receive emit');
+  ReleaseDiagnosticTap(TapId);
+  ClearDiagnosticHook;
+  WriteLn('[PASS] Diagnostic OnDiagnostic + TapDiagnostics');
 end;
 
 procedure TestGpuShaderAndStaging;
@@ -970,6 +1018,98 @@ begin
   Result := RootCol;
 end;
 
+function GrowthStackView(StatePtr: Pointer): TEl;
+var
+  S: PGrowthRowSt;
+begin
+  S := PGrowthRowSt(StatePtr);
+  Result := LuniCol.Key('gstack').WFull.HFull.GrowthStack.Gap(4.0).Padding(8.0)
+    .Fill(Oklch(0.18, 0.02, 260.0))
+    .Child(LuniEl.Key('grow_row').WFull.H(S^.TargetH).Streaming.Fill(Oklch(0.55, 0.12, 250.0)));
+end;
+
+function TestMarkPresent(const Marks: TMarkStampArray; const Name: string): Boolean;
+var
+  I: Integer;
+begin
+  for I := 0 to High(Marks) do
+    if Marks[I].Name = Name then
+      Exit(True);
+  Result := False;
+end;
+
+procedure TestGrowthStackStreamingRuntime;
+var
+  St: TGrowthRowSt;
+  RT: TLuniRuntime;
+  R: TRectLuni;
+  GRow: luni_core_growth.TGrowTrack;
+  H0, HMid, HEnd: Single;
+  ClipY1: Single;
+  I: Integer;
+  SawMask, ClipOk: Boolean;
+begin
+  St.TargetH := 24.0;
+  RT := TLuniRuntime.Create(@St, @GrowthStackView, 160.0, 120.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.Presented('grow_row', R), 'growth row must be presented');
+    H0 := R.H;
+    St.TargetH := 88.0;
+    RT.MarkDirty;
+    RT.Frame(0.0);
+    Check(RT.Presented('grow_row', R), 'growth row after retarget');
+    Check(R.H < 88.0, 'presented height should start below target after retarget');
+    HMid := R.H;
+    SawMask := False;
+    ClipOk := False;
+    for I := 1 to 90 do
+    begin
+      RT.Frame(1.0 / 60.0);
+      if RT.RowGrowTrack('grow_row', GRow) and (GRow.Mask > 0.05) then
+      begin
+        SawMask := True;
+        if RT.Presented('grow_row', R) then
+        begin
+          ClipY1 := GrowthRowFeatherClipY1(GRow, R.Y, R.H, R.Y + R.H);
+          if ClipY1 < R.Y + R.H - 0.01 then
+            ClipOk := True;
+        end;
+      end;
+    end;
+    Check(RT.Presented('grow_row', R), 'growth row after frames');
+    HEnd := R.H;
+    Check(HEnd > HMid, Format('row height must grow: %.2f -> %.2f', [HMid, HEnd]));
+    Check(Abs(HEnd - 88.0) < 2.0, Format('row should settle near target: got %.2f', [HEnd]));
+    Check(H0 >= 20.0, 'initial row height should match layout');
+    Check(SawMask, 'streaming row should develop feather mask while climbing');
+    Check(ClipOk, 'feather clip must inset bottom while mask is active');
+  finally
+    RT.Free;
+  end;
+  WriteLn('[PASS] Growth stack streaming row (GrowTrack in runtime Frame)');
+end;
+
+procedure TestRuntimeLaunchMarks;
+var
+  St: TGrowthRowSt;
+  RT: TLuniRuntime;
+  L: TMarkStampArray;
+begin
+  MarksResetForProbe;
+  St.TargetH := 40.0;
+  RT := TLuniRuntime.Create(@St, @GrowthStackView, 120.0, 80.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    L := MarksList;
+    Check(TestMarkPresent(L, 'frame.first.on_display'), 'first presented frame records on_display');
+    Check(TestMarkPresent(L, 'frame.first.presented'), 'first presented frame records presented');
+  finally
+    RT.Free;
+  end;
+  WriteLn('[PASS] Runtime Frame records launch marks');
+end;
+
 procedure TestBidiDirectionAndLiveFloat;
 var
   HasStrong: Boolean;
@@ -977,7 +1117,7 @@ var
   Flow: TLuniFlow;
   Ranges: TParagraphRangeArray;
   LF: TLiveFloat;
-  GT: TGrowTrack;
+  LiveGrow: luni_core_live.TGrowTrack;
   TS: TLuniTextSystem;
 begin
   Dir := FirstStrongDirection('hello world', False, HasStrong);
@@ -1008,10 +1148,10 @@ begin
   while LiveFloatStep(LF, 0.05) do ;
   Check((Abs(LiveFloatGet(LF)) < 0.001) and (not LF.Dirty), 'LiveFloat must settle to target');
 
-  GT := GrowTrackNew(0.0);
-  GrowTrackRetarget(GT, 100.0);
-  while GrowTrackStep(GT, 0.05, 0.25) do ;
-  Check(Abs(GT.Height - 100.0) < 0.1, 'GrowTrack must reach retargeted height');
+  LiveGrow := luni_core_live.GrowTrackNew(0.0);
+  luni_core_live.GrowTrackRetarget(LiveGrow, 100.0);
+  while luni_core_live.GrowTrackStep(LiveGrow, 0.05, 0.25) do ;
+  Check(Abs(LiveGrow.Height - 100.0) < 0.1, 'GrowTrack must reach retargeted height');
 
   TS := TLuniTextSystem.Create;
   try
@@ -1397,6 +1537,115 @@ begin
   TxInstant(Tx);
 end;
 
+function ColorMatrixPaintView(StatePtr: Pointer): TEl;
+begin
+  Result := LuniEl.Key('cm').Size(16.0, 16.0).Fill(LuniRgba(0.0, 1.0, 0.0, 1.0)).Saturate(0.0);
+end;
+
+function ColorMatrixInheritView(StatePtr: Pointer): TEl;
+begin
+  Result := LuniCol.WFull.HFull.Fill(COLOR_BLACK).Gap(8.0).Padding(8.0)
+    .Child(
+      LuniCol.Key('parent').Sepia(1.0).Gap(4.0).Padding(4.0)
+        .Child(LuniEl.Key('inherited').Size(24.0, 24.0).Fill(LuniRgba(1.0, 0.0, 0.0, 1.0)))
+        .Child(LuniEl.Key('own').Size(24.0, 24.0).Fill(LuniRgba(0.0, 1.0, 0.0, 1.0))
+          .ColorMatrix(ColorMatrixInvert(1.0)))
+    );
+end;
+
+procedure ExpectedFilteredRgb8(const M: TColorMatrix; R, G, B: Single;
+  out OutR, OutG, OutB: Byte);
+var
+  P: TColorPort;
+begin
+  P.R := R;
+  P.G := G;
+  P.B := B;
+  P.A := 1.0;
+  P := ColorMatrixApplyColor(M, P);
+  OutR := Round(SrgbEncode(P.R) * 255.0);
+  OutG := Round(SrgbEncode(P.G) * 255.0);
+  OutB := Round(SrgbEncode(P.B) * 255.0);
+end;
+
+procedure TestElColorMatrixInherit;
+var
+  RT: TLuniRuntime;
+  FB: TLuniFramebuffer;
+  Sc: Single;
+  RInh, GInh, BInh, ROwn, GOwn, BOwn, RExp, GExp, BExp: Byte;
+  MChild, MRed: TColorMatrix;
+  CX, CY: Integer;
+  R: TRectLuni;
+begin
+  RT := TLuniRuntime.Create(nil, @ColorMatrixInheritView, 80.0, 48.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(RT.FindLayout('inherited', R), 'inherit layout');
+    Sc := RT.Env.Scale;
+    FB := CreateFramebuffer(Round(80 * Sc), Round(48 * Sc));
+    RasterizeInstancesWithAtlases(FB, RT.Instances, RT.TextSystem, RT.ImageAtlas);
+
+    MRed := ColorMatrixSepia(1.0);
+    ExpectedFilteredRgb8(MRed, 1.0, 0.0, 0.0, RExp, GExp, BExp);
+    CX := Round((R.X + R.W * 0.5) * Sc);
+    CY := Round((R.Y + R.H * 0.5) * Sc);
+    RInh := FB.Pixels[(CY * FB.Width + CX) * 4];
+    GInh := FB.Pixels[(CY * FB.Width + CX) * 4 + 1];
+    BInh := FB.Pixels[(CY * FB.Width + CX) * 4 + 2];
+    Check((Abs(RInh - RExp) < 12) and (Abs(GInh - GExp) < 12) and (Abs(BInh - BExp) < 12),
+      'ancestor sepia must inherit to child fill');
+
+    Check(RT.FindLayout('own', R), 'own+inherit layout');
+    MChild := ColorMatrixThen(ColorMatrixInvert(1.0), ColorMatrixSepia(1.0));
+    ExpectedFilteredRgb8(MChild, 0.0, 1.0, 0.0, RExp, GExp, BExp);
+    CX := Round((R.X + R.W * 0.5) * Sc);
+    CY := Round((R.Y + R.H * 0.5) * Sc);
+    ROwn := FB.Pixels[(CY * FB.Width + CX) * 4];
+    GOwn := FB.Pixels[(CY * FB.Width + CX) * 4 + 1];
+    BOwn := FB.Pixels[(CY * FB.Width + CX) * 4 + 2];
+    Check((Abs(ROwn - RExp) < 12) and (Abs(GOwn - GExp) < 12) and (Abs(BOwn - BExp) < 12),
+      'child matrix must compose child.then(ancestor) on fill');
+  finally
+    RT.Free;
+  end;
+end;
+
+procedure TestElColorMatrixPaint;
+var
+  RT: TLuniRuntime;
+  FB: TLuniFramebuffer;
+  Sc: Single;
+  CX, CY: Integer;
+  Ar, Ag, Ab, ExpR, ExpG, ExpB: Byte;
+  Err: string;
+  SnapPath: string;
+begin
+  RT := TLuniRuntime.Create(nil, @ColorMatrixPaintView, 16.0, 16.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Sc := RT.Env.Scale;
+    FB := CreateFramebuffer(Round(16 * Sc), Round(16 * Sc));
+    RasterizeInstancesWithAtlases(FB, RT.Instances, RT.TextSystem, RT.ImageAtlas);
+    CX := Round(8 * Sc);
+    CY := Round(8 * Sc);
+    Ar := FB.Pixels[(CY * FB.Width + CX) * 4];
+    Ag := FB.Pixels[(CY * FB.Width + CX) * 4 + 1];
+    Ab := FB.Pixels[(CY * FB.Width + CX) * 4 + 2];
+    ExpectedFilteredRgb8(ColorMatrixSaturate(0.0), 0.0, 1.0, 0.0, ExpR, ExpG, ExpB);
+    Check((Abs(Ar - ExpR) < 10) and (Abs(Ag - ExpG) < 10) and (Abs(Ab - ExpB) < 10),
+      'TEl.Saturate(0) must desaturate solid fill at CPU rasterize');
+
+    if LuniGpuHeadlessSnapAvailable then
+    begin
+      SnapPath := GetTempDir(False) + 'luni-cm-gpu.ppm';
+      Check(LuniGpuHeadlessSnap(RT, SnapPath, Err), 'GPU headless snap with color matrix: ' + Err);
+    end;
+  finally
+    RT.Free;
+  end;
+end;
+
 function LayerGridView(StatePtr: Pointer): TEl;
 var
   S: PLayerGridState;
@@ -1415,8 +1664,58 @@ begin
     )
     .Child(
       LuniEl.Key('rotlayer').Size(40.0, 40.0).Fill(LuniRgba(1.0, 0.0, 0.0, 1.0))
-        .LayerAlpha(0.5).Rotate(Pi * 0.25)
+        .LayerAlpha(0.5).Rotate(Pi * 0.25).BlendMode(bmMultiply)
     );
+end;
+
+procedure TestStrokeExpandCaps;
+var
+  Pts: array[0..1] of TStrokePoint;
+  LTurn: array[0..3] of TStrokePoint;
+  St: TStrokeStyle;
+  V: TStrokePointArr;
+  T: TStrokeTriArr;
+  Area: Double;
+begin
+  Pts[0].X := 10; Pts[0].Y := 20;
+  Pts[1].X := 30; Pts[1].Y := 20;
+  St := StrokeWithCap(StrokeStyleNew, TStrokeCap.lcSquare);
+  Check(ExpandStyledStroke(Pts, False, 6, St, V, T), 'ExpandStyledStroke square cap');
+  Area := StrokeMeshArea(V, T);
+  Check(Abs(Area - 156) < 0.05, 'Square cap stroke area must be 156');
+  LTurn[0].X := 0; LTurn[0].Y := 10;
+  LTurn[1].X := 20; LTurn[1].Y := 10;
+  LTurn[2].X := 20; LTurn[2].Y := 30;
+  St := StrokeWithCap(StrokeWithJoin(StrokeStyleNew, TStrokeJoin.ljMiter), TStrokeCap.lcButt);
+  Check(ExpandStyledStroke(LTurn, False, 8, St, V, T), 'miter join L-turn expand');
+  Check(StrokeHitsAt(V, T, 23.5, 6.5) = 1, 'miter tip hit at outer corner');
+  LTurn[0].X := 0; LTurn[0].Y := 0;
+  LTurn[1].X := 10; LTurn[1].Y := 0;
+  LTurn[2].X := 10; LTurn[2].Y := 10;
+  LTurn[3].X := 0; LTurn[3].Y := 10;
+  St := StrokeWithCap(StrokeWithJoin(StrokeStyleNew, TStrokeJoin.ljMiter), TStrokeCap.lcButt);
+  Check(ExpandStyledStroke(LTurn, True, 4, St, V, T), 'closed square stroke');
+  Check(StrokeHitsAt(V, T, -1.5, -1.5) = 1, 'closed miter outer corner');
+  WriteLn('[PASS] Stroke expand caps, joins and closed ring');
+end;
+
+procedure TestShapeAreaContains;
+var
+  P: TSvgPath;
+  Outer, Lake: array[0..3] of TPoint2f;
+  A: TShapeArea;
+begin
+  Outer[0] := Pt2(0, 0); Outer[1] := Pt2(100, 0);
+  Outer[2] := Pt2(100, 100); Outer[3] := Pt2(0, 100);
+  Lake[0] := Pt2(40, 40); Lake[1] := Pt2(60, 40);
+  Lake[2] := Pt2(60, 60); Lake[3] := Pt2(40, 60);
+  P := SvgPathNew;
+  P := PathPolygon(P, Outer);
+  P := PathPolygon(P, Lake);
+  A := ShapeAreaNew(P, frEvenOdd);
+  Check(ShapeAreaContains(A, 10, 10), 'land point inside even-odd area');
+  Check(not ShapeAreaContains(A, 50, 50), 'lake center must miss even-odd area');
+  WriteLn('[PASS] ShapeArea contains (even-odd hole)');
 end;
 
 procedure TestHoleTriangulationLayersLoopAndGrid;
@@ -1465,7 +1764,14 @@ begin
     HasLayerEndInst := False;
     for I := 0 to High(RT.Instances) do
     begin
-      if Round(RT.Instances[I].Params[1]) = Ord(lkLayer) then HasLayerInst := True;
+      if Round(RT.Instances[I].Params[1]) = Ord(lkLayer) then
+      begin
+        HasLayerInst := True;
+        Check(InstanceLayerBlendMode(RT.Instances[I]) = bmMultiply,
+          'TEl.BlendMode must encode lkLayer params[0] blend flags');
+        Check(Abs(InstanceLayerOpacity(RT.Instances[I]) - 0.5) < 1e-4,
+          'Layer opacity must live in Fill[3] (Rune-style)');
+      end;
       if Round(RT.Instances[I].Params[1]) = Ord(lkLayerEnd) then HasLayerEndInst := True;
     end;
     Check(HasLayerInst and HasLayerEndInst, 'Rotate/LayerAlpha must emit lkLayer..lkLayerEnd markers');
@@ -6101,6 +6407,7 @@ end;
 begin
   TestAbiSizes;
   TestMachineSeq;
+  TestDiagnosticHookTap;
   TestGpuShaderAndStaging;
   TestImagePipelineAndPngRoundTrip;
   TestTextFreeTypeAndAtlas;
@@ -6111,11 +6418,17 @@ begin
   TestTxHandlersDragAndKey;
   TestVectorShapesAndUberShaderKinds;
   TestRichEventsClipboardAndKitParity;
+  TestGrowthStackStreamingRuntime;
+  TestRuntimeLaunchMarks;
   TestBidiDirectionAndLiveFloat;
   TestFlexWrapGridAndMatchedModalLiveKit;
   TestCoreGradientPrefsTrackedAndKeyframes;
   TestHarfBuzzHighlightsSpellAndVulkan;
   TestFxMermaidI18nNotifyPerfMediaKnobsAndRichKit;
+  TestElColorMatrixInherit;
+  TestElColorMatrixPaint;
+  TestStrokeExpandCaps;
+  TestShapeAreaContains;
   TestHoleTriangulationLayersLoopAndGrid;
   TestEditFeaturesRichTextAndXdnd;
   TestBackdropBlurGlAndVulkanPipeline;

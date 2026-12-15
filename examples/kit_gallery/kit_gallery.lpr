@@ -53,11 +53,12 @@ type
   end;
 
 const
-  PARITY_STORY_IDS: array[0..16] of string = (
+  PARITY_STORY_IDS: array[0..21] of string = (
     'index',
     'explorer',
     'ui-button--playground',
     'ui-button--variants',
+    'ui-button--all-states',
     'ui-switch--basic',
     'ui-checkbox--basic',
     'ui-slider--basic',
@@ -66,7 +67,11 @@ const
     'ui-accordion--basic',
     'ui-badge--basic',
     'ui-text-input--playground',
+    'ui-text-input--states',
     'ui-select--playground',
+    'ui-select--grouped',
+    'ui-menu--rich',
+    'components-card--warning',
     'ui-dialog--basic',
     'ui-toast--all-examples',
     'rune-markdown--basic',
@@ -443,6 +448,66 @@ begin
   Result := LuniCol.Key('frame').WFull.HFull.Fill(TokTheme(S^.Dark).Bg).Padding(STORY_PAD).Child(Body);
 end;
 
+function StoryTextField(const KeyStr, Placeholder, Value: string; Disabled, Invalid: Boolean;
+  Dark: Boolean): TEl;
+var
+  T: TLuniTokTheme;
+  BorderC, TextC: TColorLuni;
+  DisplayStr: string;
+  Row: TEl;
+begin
+  T := TokTheme(Dark);
+  if Invalid then BorderC := TokAccent(3, Dark) else BorderC := T.CardBorder;
+  if Value <> '' then
+  begin
+    DisplayStr := Value;
+    TextC := T.Text;
+  end
+  else
+  begin
+    DisplayStr := Placeholder;
+    TextC := T.TextSecondary;
+  end;
+  if Disabled then
+    Row := LuniRow
+      .Key(KeyStr)
+      .Size(280.0, 34.0)
+      .Padding(8.0)
+      .Radius(RADIUS_MD)
+      .Fill(T.ControlTrack)
+      .Border(1.5, BorderC)
+      .Disabled.Inert
+  else
+    Row := LuniRow
+      .Key(KeyStr)
+      .Size(280.0, 34.0)
+      .Padding(8.0)
+      .Radius(RADIUS_MD)
+      .Fill(T.ControlTrack)
+      .Border(1.5, BorderC);
+  Result := Row.Child(LuniText(DisplayStr).Font(TypeBody).Color(TextC));
+end;
+
+function StoryWarningCard(Dark: Boolean): TEl;
+var
+  T: TLuniTokTheme;
+  Acc: TColorLuni;
+begin
+  T := TokTheme(Dark);
+  Acc := TokAccent(2, Dark);
+  Result := KitCard(Dark, 'card')
+    .Child(
+      LuniRow.WFull.Gap(10.0).ItemsStart
+        .Child(LuniEl.Size(4.0, 52.0).Radius(2.0).Fill(Acc))
+        .Child(
+          LuniCol.Gap(6.0).Grow
+            .Child(LuniText('Card title').Font(TypeTitle).Color(T.Text))
+            .Child(LuniText('Small supporting text.').Font(TypeBody).Color(T.TextSecondary).Wrap)
+            .Child(KitButton('card_act', 'Action', kvNeutral, Dark, @OnIncrement))
+        )
+    );
+end;
+
 function RenderIsolatedStoryBody(S: PGalleryState): TEl;
 const
   LEFT: array[0..2] of string = (' fn old()', '   exit;', ' end;');
@@ -458,6 +523,20 @@ begin
       Result := BuildSectionIndex(S);
     'ui-button--playground':
       Result := LuniRow.Child(KitButton('btn', 'Button', kvNeutral, S^.Dark, @OnIncrement));
+    'ui-button--variants':
+      Result := LuniRow.Gap(12.0).Wrap
+        .Child(KitButton('n', 'Neutral', kvNeutral, S^.Dark, @OnIncrement))
+        .Child(KitButton('s', 'Secondary', kvSecondary, S^.Dark, @OnIncrement))
+        .Child(KitButton('p', 'Submit', kvPrimary, S^.Dark, @OnIncrement))
+        .Child(KitButton('g', 'Ghost', kvGhost, S^.Dark, @OnIncrement));
+    'ui-button--all-states':
+      Result := LuniCol.Gap(12.0).ItemsStart
+        .Child(KitButton('neutral', 'Neutral', kvNeutral, S^.Dark, @OnIncrement))
+        .Child(KitButton('secondary', 'Secondary', kvSecondary, S^.Dark, @OnIncrement))
+        .Child(KitButton('primary', 'Submit', kvPrimary, S^.Dark, @OnIncrement))
+        .Child(KitButton('ghost', 'Ghost', kvGhost, S^.Dark, @OnIncrement));
+    'components-card--warning':
+      Result := StoryWarningCard(S^.Dark);
     'ui-switch--basic':
       Result := KitSwitch('sw', 'Enable notifications', S^.SwitchOn, S^.Dark, @OnToggleSwitch);
     'ui-checkbox--basic':
@@ -489,10 +568,27 @@ begin
       Result := KitBadge('Label', -1, S^.Dark);
     'ui-text-input--playground':
       Result := KitTextInput('input', 'Placeholder', @S^.Input, False, S^.Dark, @OnInputKey);
+    'ui-text-input--states':
+      Result := LuniCol.Gap(20.0).W(300.0)
+        .Child(StoryTextField('ti0', 'Default', '', False, False, S^.Dark))
+        .Child(StoryTextField('ti1', 'With value', 'Hello', False, False, S^.Dark))
+        .Child(StoryTextField('ti2', 'Invalid', 'Bad', False, True, S^.Dark))
+        .Child(StoryTextField('ti3', 'Disabled', '', True, False, S^.Dark))
+        .Child(StoryTextField('ti4', 'Disabled with value', 'Readonly', True, False, S^.Dark));
     'ui-select--playground':
       Result := KitSelect('select', 'Select option', S^.SelectOpen, S^.Dark, @OnSelectToggle,
         ['Option A', 'Option B', 'Option C'],
         [@OnSelectOption, @OnSelectOption, @OnSelectOption]);
+    'ui-select--grouped':
+      Result := LuniCol.Gap(6.0)
+        .Child(LuniText('City').Font(TypeLabel).Color(TokTheme(S^.Dark).TextSecondary))
+        .Child(KitSelect('select-grouped', 'Pick a fruit', S^.SelectOpen, S^.Dark, @OnSelectToggle,
+          ['Boston', 'Miami', 'Atlanta', 'Seattle', 'Denver'],
+          [@OnSelectOption, @OnSelectOption, @OnSelectOption, @OnSelectOption, @OnSelectOption]));
+    'ui-menu--rich':
+      Result := KitSelect('menu-rich', 'Open rich menu', S^.SelectOpen, S^.Dark, @OnSelectToggle,
+        ['Text', 'New window', 'Save as...', 'Print'],
+        [@OnSelectOption, @OnSelectOption, @OnSelectOption, @OnSelectOption]);
     'rune-markdown--basic':
       begin
         Md := '# Hello' + LineEnding + 'Markdown **basic** story parity.';
@@ -599,6 +695,10 @@ begin
     S^.Section := SEC_INDEX
   else if StoryId = 'explorer' then
     S^.IsolatedStory := 'explorer';
+  if StoryId = 'ui-menu--rich' then
+    S^.SelectOpen := True;
+  if StoryId = 'ui-select--grouped' then
+    S^.SelectOpen := True;
   if StoryId = 'ui-switch--basic' then
     S^.SwitchOn := True;
   if StoryId = 'ui-checkbox--basic' then

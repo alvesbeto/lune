@@ -18,7 +18,7 @@ implementation
 uses
   SysUtils, Math, ctypes,
   x, xlib, gl, glx,
-  luni_ref, luni_gpu_gl;
+  luni_ref, luni_gpu_gl, luni_core_diagnostic;
 
 function LuniGpuHeadlessSnapAvailable: Boolean;
 var
@@ -78,6 +78,8 @@ begin
   if Dpy = nil then
   begin
     ErrMsg := 'XOpenDisplay(nil) failed (set DISPLAY for GPU --snap)';
+    EmitDiagnostic(dssGpu, dsError, dcGpuBackendUnavailable, '', ErrMsg,
+      DiagnosticCodeAsStr(dcGpuBackendUnavailable));
     Exit;
   end;
 
@@ -105,6 +107,8 @@ begin
   if (FBConfig = nil) or (NCfg <= 0) then
   begin
     ErrMsg := 'glXChooseFBConfig (pbuffer) failed';
+    EmitDiagnostic(dssGpu, dsError, dcGpuNoAdapter, '', ErrMsg,
+      DiagnosticCodeAsStr(dcGpuNoAdapter));
     XCloseDisplay(Dpy);
     Exit;
   end;

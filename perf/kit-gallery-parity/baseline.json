@@ -2,7 +2,9 @@
   "version": 1,
   "metric": "rgb_compare_gpu_vs_gpu",
   "luni_renderer": "opengl-glx-pbuffer",
-  "rune_renderer": "wgpu-gles-lavapipe",
+  "rune_renderer": "wgpu-gles-gl",
+  "manifest": "perf/kit-gallery-parity/scenes.json",
+  "scene_count": 20,
   "rune_flags": {
     "theme": "dark",
     "scale": "1",
@@ -17,6 +19,14 @@
     "max_off_pct": 8.0
   },
   "per_scene": {
+    "ui-button--playground": {
+      "min_similarity_pct": 93.49,
+      "max_off_pct": 12.76
+    },
+    "ui-button--variants": {
+      "min_similarity_pct": 90.21,
+      "max_off_pct": 21.44
+    },
     "ui-switch--basic": {
       "min_similarity_pct": 94.96,
       "max_off_pct": 15.16
@@ -24,6 +34,10 @@
     "ui-checkbox--basic": {
       "min_similarity_pct": 95.71,
       "max_off_pct": 8.46
+    },
+    "ui-slider--basic": {
+      "min_similarity_pct": 96.44,
+      "max_off_pct": 6.62
     },
     "components-progress--basic": {
       "min_similarity_pct": 92.19,
@@ -33,21 +47,57 @@
       "min_similarity_pct": 94.88,
       "max_off_pct": 12.47
     },
+    "ui-accordion--basic": {
+      "min_similarity_pct": 97.5,
+      "max_off_pct": 4.84
+    },
     "ui-badge--basic": {
       "min_similarity_pct": 96.19,
       "max_off_pct": 2.58
     },
-    "ui-button--playground": {
-      "min_similarity_pct": 93.49,
-      "max_off_pct": 12.76
-    },
-    "ui-accordion--basic": {
-      "min_similarity_pct": 97.53,
-      "max_off_pct": 4.8
-    },
     "ui-text-input--playground": {
       "min_similarity_pct": 95.62,
       "max_off_pct": 7.03
+    },
+    "ui-select--playground": {
+      "min_similarity_pct": 93.13,
+      "max_off_pct": 5.3
+    },
+    "ui-select--grouped": {
+      "min_similarity_pct": 94.48,
+      "max_off_pct": 6.42
+    },
+    "ui-text-input--states": {
+      "min_similarity_pct": 95.08,
+      "max_off_pct": 7.14
+    },
+    "ui-menu--rich": {
+      "min_similarity_pct": 93.25,
+      "max_off_pct": 11.35
+    },
+    "components-card--warning": {
+      "min_similarity_pct": 94.02,
+      "max_off_pct": 4.49
+    },
+    "ui-button--all-states": {
+      "min_similarity_pct": 90.86,
+      "max_off_pct": 21.76
+    },
+    "ui-dialog--basic": {
+      "min_similarity_pct": 93.41,
+      "max_off_pct": 43.49
+    },
+    "ui-toast--all-examples": {
+      "min_similarity_pct": 96.83,
+      "max_off_pct": 4.17
+    },
+    "rune-markdown--basic": {
+      "min_similarity_pct": 96.58,
+      "max_off_pct": 4.61
+    },
+    "rune-diff--custom": {
+      "min_similarity_pct": 92.27,
+      "max_off_pct": 32.56
     }
   }
 }
