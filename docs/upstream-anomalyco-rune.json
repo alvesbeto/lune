@@ -1,0 +1,16 @@
+{
+  "upstream": "https://github.com/anomalyco/rune",
+  "localMirror": "/home/beto/Documentos/dev/Repositorios/rune",
+  "role": "primary-behavioural-twin",
+  "notes": "Luni is a full Free Pascal port of Rune (zero LCL). Every PORT must follow SDD in .agents/rules/, pascal-anything gates, and parity matrix specs/09. Prefer extending existing luni_* units over parallel APIs.",
+  "lastSeenSha": "fe9b5cfd5409a32d66958d3ecad4645197ae2c75",
+  "lastSeenMessage": "feat(markdown): add prose_text_width to wrap prose from the start of a centered column (#11932)",
+  "lastSeenAt": "2026-12-24T13:10:00Z",
+  "lastCheckedAt": "2026-12-24T13:10:00Z",
+  "ported": [],
+  "skip": [
+    "Rust-only build/CI, npm/cargo publish, website and marketing assets unless mirrored in parity scripts",
+    "Crates with no mapped Luni package in specs/00-master-roadmap-and-crate-mapping.md until roadmap updated"
+  ],
+  "defer": []
+}

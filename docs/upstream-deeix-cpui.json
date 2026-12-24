@@ -1,0 +1,16 @@
+{
+  "upstream": "https://github.com/DEEIX-AI/cpui",
+  "role": "secondary-cpu-ui-inspiration",
+  "notes": "cpui is a Rust CPU-rendered native desktop UI stack. Luni already ports Rune; borrow from cpui only non-duplicative ideas: widget ergonomics, input/affix patterns, layout shortcuts, docs/tests culture, and API shapes that map cleanly to Object Pascal—never fork a second renderer or duplicate rune-kit/rune-core semantics under new names.",
+  "lastSeenSha": "c737db263f760372a794b5e7693ab631f678bd72",
+  "lastSeenMessage": "feat: input affixes and counter, calendar weeks and today, and small widget additions (#655)",
+  "lastSeenAt": "2026-12-24T13:10:00Z",
+  "lastCheckedAt": "2026-12-24T13:10:00Z",
+  "ported": [],
+  "skip": [
+    "Rust module tree copied verbatim without Pascal gate",
+    "GPU-only paths when Luni policy is CPU ref + GL/VK backends per ADR-0005",
+    "LCL or winit-only assumptions"
+  ],
+  "defer": []
+}
