@@ -2,6 +2,16 @@
 
 Keeps **Luni** aligned with [anomalyco/rune](https://github.com/anomalyco/rune) (primary twin) and selectively adopts ideas from [DEEIX-AI/cpui](https://github.com/DEEIX-AI/cpui) (CPU-rendered desktop UI, secondary inspiration). Goal: a complete **native GPU/software UI framework for Free Pascal** — not Lazarus LCL.
 
+## Pascal-first (mandatory)
+
+Rune and cpui are **reference only**. Every **PORT** is **Free Pascal** in this repo:
+
+- **Framework code**: `src/luni_*.pas` and integrated units under `src/**` — `{$mode objfpc}{$H+}`, zero LCL, no Rust/Go modules in the product tree.
+- **Behavioural ports**: `pascal/<unit>_pas/src/port.pas` + `harness.lpr`, then merge into `src/` after `pascal-anything gate`.
+- **cpui ideas** are re-authored as Pascal types and procedures in the right `luni_*` package — never copied Rust sources or FFI to cpui.
+- **Shell/Python** (`scripts/*`, parity compare) are golden-image or CI oracles only; new UI/runtime/CLI behaviour goes to Pascal (`src/cli/luni_cli.lpr` for flags, `luni_tooling` for headless).
+- **One capability, one language**: if Rune and cpui both have a widget, port Rune semantics in Pascal; borrow cpui only for naming/ergonomics that do not fork a second code path.
+
 ## Repository
 
 - Path: `/home/beto/Documentos/dev/Repositorios/lune`

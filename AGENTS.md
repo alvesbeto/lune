@@ -27,6 +27,11 @@ Instruções canônicas de governança, SDD (Spec-Driven Development) e portabil
 5. `pascal-anything build pascal/<pkg>_pas` → `pascal-anything diff pascal/<pkg>_pas` → `pascal-anything gate pascal/<pkg>_pas` → `pascal-anything report pascal/<pkg>_pas` → `pascal-anything enable pascal/<pkg>_pas`.
 6. Integrar a unit validada em `src/` e atualizar `.agents/rules/specs/09-parity-matrix-and-pascal-anything-gates.md`.
 
+## Sync upstream (OpenBot)
+
+- Rotina `lune-upstream-sync` segue `docs/upstream-sync-playbook.md`.
+- **Pascal em primeiro lugar:** todo PORT vira `src/luni_*.pas` (e ponte `pascal/*_pas` com gate); Rune/cpui são só leitura — sem Rust no produto nem segunda implementação em script.
+
 ## Comandos
 
 ```bash
