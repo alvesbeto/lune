@@ -7,7 +7,8 @@
   "lastSeenSha": "fe9b5cfd5409a32d66958d3ecad4645197ae2c75",
   "lastSeenMessage": "feat(markdown): add prose_text_width to wrap prose from the start of a centered column (#11932)",
   "lastSeenAt": "2026-12-24T13:10:00Z",
-  "lastCheckedAt": "2026-12-24T13:10:00Z",
+  "lastCheckedAt": "2026-12-24T13:32:00Z",
+  "lastSyncNotes": "2026-12-24 run: 0 commits since lastSeenSha; gap scan unchanged (kit timeline/copy_button remain on PLAN backlog).",
   "ported": [],
   "skip": [
     "Rust-only build/CI, npm/cargo publish, website and marketing assets unless mirrored in parity scripts",
