@@ -36,13 +36,18 @@ chmod +x scripts/*.sh installer/*
 ./scripts/lazarus-build-packages.sh
 ```
 
-Installer: `./installer/luni-setup` (calls `lunilib.lpk`).
+This compiles **Lunilib** and **LuniComponents** with FPC. FPC may report only ~16 lines for the package driver when `.ppu` files are already up to date — that is normal.
+
+**Do not** rely on CLI `lazbuild` for `LuniDesign`: it tends to compile only the empty package driver (~12 lines) instead of `luni_design_reg`, canvas, and wizard. Install design-time from the IDE (below).
+
+Installer: `./installer/luni-setup` (runtime packages via FPC; design still via IDE).
 
 ## IDE
 
-1. **Package → Open →** `lunilib.lpk` → Compile  
-2. `packages/luni_components/luni_components.lpk` → Compile  
-3. `packages/luni_design/luni_design.lpk` → Install → Rebuild IDE  
+1. `./scripts/gen-lunilib-pas.sh` (if any `luni_*.pas` driver looks like a 12-line Lazarus stub)
+2. **Package → Open →** `lunilib.lpk` → Compile  
+3. `packages/luni_components/luni_components.lpk` → Compile  
+4. `packages/luni_design/luni_design.lpk` → **Compile → Install → Rebuild IDE**  
 
 If main `.pas` files look like empty Lazarus stubs, run:
 

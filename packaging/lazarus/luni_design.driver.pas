@@ -9,7 +9,8 @@ unit luni_design;
 interface
 
 uses
-  Classes, SysUtils, LazarusPackageIntf, luni_design_reg;
+  Classes, SysUtils, LazarusPackageIntf, luni_design_reg, luni_control_editor,
+  luni_design_canvas, luni_ide_wizard;
 
 implementation
 

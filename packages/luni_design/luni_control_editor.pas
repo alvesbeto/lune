@@ -2,6 +2,8 @@ unit luni_control_editor;
 
 {$mode objfpc}{$H+}
 
+interface
+
 uses
   Classes, SysUtils, ComponentEditors, Dialogs, Forms, LazarusIDEIntf, luni_component_base,
   luni_form, luni_design_canvas, luni_fm_stream;

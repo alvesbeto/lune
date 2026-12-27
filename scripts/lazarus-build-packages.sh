@@ -5,6 +5,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=lazarus-fpc-paths.sh
 source "$ROOT/scripts/lazarus-fpc-paths.sh"
+# shellcheck source=lazarus-ide-unit-paths.sh
+source "$ROOT/scripts/lazarus-ide-unit-paths.sh"
 if [[ -z "${FPC:-}" ]]; then
   if [[ -x /usr/bin/fpc ]]; then
     FPC=/usr/bin/fpc
@@ -31,24 +33,20 @@ echo "[lazarus] compiling LuniComponents…"
   -Fu"$ROOT/packages/luni_components" \
   "$ROOT/packages/luni_components/luni_components.pas"
 
-if [[ -z "${LAZARUS_DIR:-}" ]] && [[ -x /usr/lib/lazarus/4.4/lazbuild ]]; then
-  LAZARUS_DIR=/usr/lib/lazarus/4.4
-fi
-if [[ -n "${LAZARUS_DIR:-}" ]] && [[ -x "${LAZARUS_DIR}/lazbuild" ]]; then
-  LAZBUILD="$LAZARUS_DIR/lazbuild"
-elif command -v lazbuild >/dev/null; then
-  LAZBUILD="$(command -v lazbuild)"
-  if [[ -f "$LAZBUILD" ]]; then
-    LAZARUS_DIR="$(cd "$(dirname "$LAZBUILD")/.." && pwd)"
+# LuniDesign needs the full Lazarus IDE unit tree (LazarusIDEIntf, etc.).
+# lazbuild from CLI often compiles only the empty 12-line stub — use the IDE instead.
+echo "[lazarus] LuniDesign: compile/install in Lazarus (not via CLI lazbuild)."
+echo "  → ./scripts/gen-lunilib-pas.sh  (restores luni_design.pas from packaging/lazarus/)"
+echo "  → Package → Open → packages/luni_design/luni_design.lpk → Compile → Install → Rebuild IDE"
+if [[ "${LUNI_LAZBUILD_DESIGN:-0}" == 1 ]]; then
+  if [[ -z "${LAZARUS_DIR:-}" ]] && [[ -x /usr/lib/lazarus/4.4/lazbuild ]]; then
+    LAZARUS_DIR=/usr/lib/lazarus/4.4
   fi
-fi
-if [[ -n "${LAZBUILD:-}" ]] && [[ -x "$LAZBUILD" ]]; then
-    echo "[lazarus] lazbuild LuniDesign (IDE package)…"
-  "$ROOT/scripts/gen-lunilib-pas.sh"
-    "$LAZBUILD" --lazarusdir="$LAZARUS_DIR" --build-all \
-      "$ROOT/packages/luni_design/luni_design.lpk" || {
-      echo "[warn] lazbuild luni_design failed — install LuniDesign from the IDE (see docs/lazarus-packages.md)" >&2
-    }
+  if [[ -n "${LAZARUS_DIR:-}" ]] && [[ -x "${LAZARUS_DIR}/lazbuild" ]]; then
+    echo "[lazarus] LUNI_LAZBUILD_DESIGN=1: trying lazbuild (may only build the package driver)…"
+    "$ROOT/scripts/gen-lunilib-pas.sh"
+    "${LAZARUS_DIR}/lazbuild" --lazarusdir="$LAZARUS_DIR" --build-all \
+      "$ROOT/packages/luni_design/luni_design.lpk" || true
   fi
 fi
 
