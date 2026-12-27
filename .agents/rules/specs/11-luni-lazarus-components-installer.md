@@ -156,7 +156,13 @@ Lógica de layout/controle em `src/kit` e `src/runtime` continua com gates; wrap
 
 ## Pendências imediatas
 
-- [ ] Implementar `luni_fm_reader.pas` / writer.
-- [ ] Plugin designer IDE (além do register básico).
-- [ ] Matriz paridade LCL preenchida para P1 (Form, Panel, Button).
-- [ ] CI `lazbuild` nos três SO (quando runner tiver Lazarus).
+- [x] P1: `luni_form_runtime.pas` + `RunLuniForm` (loop nativo `LuniRun`).
+- [x] P1: editor IDE “Snap to 8px grid” em `luni_control_editor.pas`.
+- [x] P2: `luni_fm_stream.pas` leitor/gravador `.lunefm`.
+- [x] P2: canvas de design (`luni_design_canvas.pas`) com arrastar/redimensionar (8 handles, grid 8px).
+- [x] P2: wizard **Luni Application** (`luni_ide_wizard.pas`) + template `project1.lpi`.
+- [x] P2: `TLuniLabel`, `TLuniEdit` na paleta + runtime básico.
+- [x] P2: instalador `installer/luni-setup` (+ stub `luni-setup.ps1`).
+- [x] P2: matriz paridade atualizada (Form, Panel, Button, Label, Edit).
+- [ ] P3: CI `lazbuild` nos três SO (quando runner tiver Lazarus).
+- [ ] P3: instalador GUI empacotado + rebuild IDE automatizado.

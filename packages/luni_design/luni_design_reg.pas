@@ -10,13 +10,14 @@ implementation
 
 uses
   Classes, SysUtils, LazarusPackageIntf, luni_component_base, luni_form, luni_panel,
-  luni_button, luni_control_editor;
+  luni_button, luni_label, luni_edit, luni_control_editor, luni_ide_wizard;
 
 procedure Register;
 begin
-  RegisterComponents('Luni Standard', [TLuniForm, TLuniButton]);
+  RegisterComponents('Luni Standard', [TLuniForm, TLuniButton, TLuniLabel, TLuniEdit]);
   RegisterComponents('Luni Containers', [TLuniPanel]);
   luni_control_editor.Register;
+  RegisterLuniProjectWizard;
 end;
 
 end.

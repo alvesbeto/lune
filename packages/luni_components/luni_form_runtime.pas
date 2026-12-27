@@ -8,7 +8,8 @@ unit luni_form_runtime;
 interface
 
 uses
-  Classes, SysUtils, luni, luni_component_base, luni_form, luni_panel, luni_button;
+  Classes, SysUtils, luni, luni_component_base, luni_form, luni_panel, luni_button, luni_label,
+  luni_edit;
 
 procedure RunLuniForm(AForm: TLuniForm);
 
@@ -24,12 +25,36 @@ function ControlToEl(C: TLuniControl; const T: TLuniTokTheme): TEl;
 var
   Btn: TLuniButton;
   Pnl: TLuniPanel;
+  Lbl: TLuniLabel;
+  Ed: TLuniEdit;
   I: Integer;
   Child: TComponent;
   Inner: TEl;
   KeyStr: string;
 begin
-  if C is TLuniButton then
+  if C is TLuniLabel then
+  begin
+    Lbl := TLuniLabel(C);
+    KeyStr := Lbl.Name;
+    if KeyStr = '' then
+      KeyStr := 'label';
+    Result := LuniText(Lbl.Caption).Key(KeyStr).Absolute(Lbl.Left, Lbl.Top)
+      .Font(TypeBody).Color(T.Text);
+    Exit;
+  end
+  else if C is TLuniEdit then
+  begin
+    Ed := TLuniEdit(C);
+    KeyStr := Ed.Name;
+    if KeyStr = '' then
+      KeyStr := 'edit';
+    Result := LuniCol.Key(KeyStr).Size(Ed.Width, Ed.Height).Absolute(Ed.Left, Ed.Top)
+      .Radius(6.0).Fill(T.ControlTrack).Border(1.0, T.CardBorder)
+      .Padding(8.0)
+      .Child(LuniText(Ed.Text).Font(TypeBody).Color(T.Text));
+    Exit;
+  end
+  else if C is TLuniButton then
   begin
     Btn := TLuniButton(C);
     KeyStr := Btn.Name;

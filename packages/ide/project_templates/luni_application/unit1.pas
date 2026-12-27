@@ -5,11 +5,10 @@ unit Unit1;
 interface
 
 uses
-  Classes, SysUtils, luni_form, luni_button;
+  Classes, SysUtils, luni_form, luni_button, luni_fm_stream;
 
 type
   TMainForm = class(TLuniForm)
-    BtnHello: TLuniButton;
     procedure BtnHelloClick(Sender: TObject);
   public
     constructor Create(AOwner: TComponent); override;
@@ -17,20 +16,25 @@ type
 
 implementation
 
+function LunefmPath: string;
+begin
+  Result := ExpandFileName(ExtractFilePath(ParamStr(0)) + 'unit1.lunefm');
+  if not FileExists(Result) then
+    Result := ExpandFileName(ExtractFilePath(ParamStr(0)) + '../unit1.lunefm');
+end;
+
 constructor TMainForm.Create(AOwner: TComponent);
+var
+  Path: string;
+  Btn: TLuniButton;
 begin
   inherited Create(AOwner);
-  Caption := 'Luni Application';
-  Width := 400;
-  Height := 300;
-  BtnHello := TLuniButton.Create(Self);
-  BtnHello.Name := 'BtnHello';
-  BtnHello.Left := 120;
-  BtnHello.Top := 120;
-  BtnHello.Width := 160;
-  BtnHello.Height := 32;
-  BtnHello.Caption := 'Hello Luni';
-  BtnHello.OnClick := @BtnHelloClick;
+  Path := LunefmPath;
+  if FileExists(Path) then
+    LoadLunefmFile(Self, Path);
+  Btn := TLuniButton(FindComponent('BtnHello'));
+  if Btn <> nil then
+    Btn.OnClick := @BtnHelloClick;
 end;
 
 procedure TMainForm.BtnHelloClick(Sender: TObject);

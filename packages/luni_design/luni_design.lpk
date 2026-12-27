@@ -14,6 +14,14 @@
         <Filename Value="luni_control_editor.pas"/>
         <UnitName Value="luni_control_editor"/>
       </Item2>
+      <Item3>
+        <Filename Value="luni_design_canvas.pas"/>
+        <UnitName Value="luni_design_canvas"/>
+      </Item3>
+      <Item4>
+        <Filename Value="luni_ide_wizard.pas"/>
+        <UnitName Value="luni_ide_wizard"/>
+      </Item4>
     </Files>
     <RequiredPkgs>
       <Item1>
@@ -25,6 +33,9 @@
       <Item3>
         <PackageName Value="IDEIntf"/>
       </Item3>
+      <Item4>
+        <PackageName Value="LazarusIDEIntf"/>
+      </Item4>
     </RequiredPkgs>
     <UsageOptions>
       <UnitPath Value="$(PkgOutDir)"/>

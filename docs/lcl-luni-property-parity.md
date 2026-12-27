@@ -29,6 +29,24 @@ Legend: ✓ implemented | ○ planned | — not applicable | ≠ different name/
 
 | LCL (TButton) | Luni | Status |
 | --- | --- | --- |
-| Caption | Caption | ○ |
-| Enabled | Enabled | ○ |
-| OnClick | OnClick | ○ |
+| Caption | Caption | ✓ |
+| Enabled | Enabled | ✓ |
+| OnClick | OnClick | ✓ |
+
+## TLuniLabel
+
+| LCL (TLabel) | Luni | Status | Note |
+| --- | --- | --- | --- |
+| Caption | Caption | ✓ | `LuniText` in `RunLuniForm` |
+| Enabled | Enabled | ✓ | inherited |
+| OnClick | OnClick | ○ | bridge like button (P3) |
+
+## TLuniEdit
+
+| LCL (TEdit) | Luni | Status | Note |
+| --- | --- | --- | --- |
+| Text | Text | ✓ | display-only box in P2 |
+| Enabled | Enabled | ✓ | inherited |
+| OnChange | OnChange | ✓ | design-time / Pascal |
+| OnClick | — | — | |
+| ReadOnly | — | ○ | P3 + `KitTextInput` |

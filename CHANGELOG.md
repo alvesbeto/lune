@@ -6,6 +6,8 @@ All notable changes and parity milestones for **Luni** (Free Pascal UI framework
 
 ### Added
 - **Luni as LCL alternative (ADR-0006, Spec 11)**: `.lunefm` forms, `packages/luni_components` (`TLuniForm`, `TLuniPanel`, `TLuniButton`), `packages/luni_design` palette registration, `installer/detect_lazarus.sh`, Luni Application project template, `docs/lcl-luni-property-parity.md`, SDD sync checklist in `workflow.md`.
+- **Spec 11 P1**: `luni_form_runtime.RunLuniForm` bridges TLuni* → `TEl` + `LuniRun`; template `project1.lpr` uses native loop; design-time verb *Snap position to 8px grid*.
+- **Spec 11 P2**: `.lunefm` I/O (`luni_fm_stream`), design canvas (drag/resize), `TLuniLabel`/`TLuniEdit`, Lazarus wizard *Luni Application*, `installer/luni-setup` (+ `luni-setup.ps1` stub), template loads `unit1.lunefm`.
 
 ## [0.5.0] - 2026-12-03
 

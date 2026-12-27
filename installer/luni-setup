@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Luni Lazarus installer (POSIX). Spec 11 P2 — detect Lazarus, lazbuild packages, install templates.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+LOG="${TMPDIR:-/tmp}/luni-setup-$$.log"
+
+msg() { echo "$*" | tee -a "$LOG"; }
+die() { msg "ERROR: $*"; exit 1; }
+
+choose_lazarus() {
+  local -a roots=()
+  local line choice
+  mapfile -t roots < <("$SCRIPT_DIR/detect_lazarus.sh" | sort -u)
+  if [[ ${#roots[@]} -eq 0 ]]; then
+    read -r -p "Lazarus root (directory containing lazarus binary): " line
+    line="${line/#\~/$HOME}"
+    [[ -d "$line" ]] || die "Not a directory: $line"
+    echo "$line"
+    return
+  fi
+  if [[ ${#roots[@]} -eq 1 ]]; then
+  msg "Using Lazarus: ${roots[0]}"
+    echo "${roots[0]}"
+    return
+  fi
+  msg "Multiple Lazarus installations:"
+  local i=1
+  for line in "${roots[@]}"; do
+    msg "  $i) $line"
+    ((i++)) || true
+  done
+  read -r -p "Choose [1-${#roots[@]}]: " choice
+  [[ "$choice" =~ ^[0-9]+$ ]] || die "Invalid choice"
+  (( choice >= 1 && choice <= ${#roots[@]} )) || die "Out of range"
+  echo "${roots[$((choice - 1))]}"
+}
+
+gui_confirm() {
+  local title="$1" body="$2"
+  if command -v zenity >/dev/null 2>&1; then
+    zenity --question --title="$title" --text="$body" --width=420
+  elif command -v kdialog >/dev/null 2>&1; then
+    kdialog --yesno "$body" --title "$title"
+  else
+    read -r -p "$body [y/N]: " reply
+    [[ "${reply,,}" == y* ]]
+  fi
+}
+
+LAZARUS_ROOT="$(choose_lazarus)"
+LAZARUS_ROOT="$(cd "$LAZARUS_ROOT" && pwd)"
+LAZBUILD="$LAZARUS_ROOT/lazbuild"
+[[ -x "$LAZBUILD" ]] || LAZBUILD="$(command -v lazbuild || true)"
+[[ -n "$LAZBUILD" && -x "$LAZBUILD" ]] || die "lazbuild not found (install Lazarus or add lazbuild to PATH)"
+
+msg "Log: $LOG"
+msg "Luni root: $ROOT"
+msg "Lazarus: $LAZARUS_ROOT"
+
+export FPC="${FPC:-$(command -v fpc || true)}"
+msg "Building packages..."
+"$LAZBUILD" --lazarusdir="$LAZARUS_ROOT" "$ROOT/luni.lpk" 2>&1 | tee -a "$LOG"
+"$LAZBUILD" --lazarusdir="$LAZARUS_ROOT" "$ROOT/packages/luni_components/luni_components.lpk" 2>&1 | tee -a "$LOG"
+"$LAZBUILD" --lazarusdir="$LAZARUS_ROOT" "$ROOT/packages/luni_design/luni_design.lpk" 2>&1 | tee -a "$LOG"
+
+TEMPLATE_SRC="$ROOT/packages/ide/project_templates/luni_application"
+TEMPLATE_DEST="$HOME/.lazarus/project_templates/luni_application"
+if [[ -d "$TEMPLATE_SRC" ]]; then
+  mkdir -p "$TEMPLATE_DEST"
+  cp -a "$TEMPLATE_SRC/." "$TEMPLATE_DEST/"
+  msg "Installed template -> $TEMPLATE_DEST"
+fi
+
+if gui_confirm "Luni setup" "Rebuild Lazarus IDE so LuniDesign registers (recommended)?"; then
+  if [[ -x "$LAZARUS_ROOT/lazarus" ]]; then
+    msg "Run: cd '$LAZARUS_ROOT' && make bigide"
+    msg "Or use Lazarus: Package → Install/Uninstall packages → LuniDesign → Compile → Restart IDE."
+  fi
+else
+  msg "Skipped rebuild hint. Install LuniDesign from Package → Open package file."
+fi
+
+msg "Done. Enable design package: $ROOT/packages/luni_design/luni_design.lpk"

@@ -35,9 +35,21 @@
         <UnitName Value="luni_button"/>
       </Item4>
       <Item5>
+        <Filename Value="luni_label.pas"/>
+        <UnitName Value="luni_label"/>
+      </Item5>
+      <Item6>
+        <Filename Value="luni_edit.pas"/>
+        <UnitName Value="luni_edit"/>
+      </Item6>
+      <Item7>
+        <Filename Value="luni_fm_stream.pas"/>
+        <UnitName Value="luni_fm_stream"/>
+      </Item7>
+      <Item8>
         <Filename Value="luni_form_runtime.pas"/>
         <UnitName Value="luni_form_runtime"/>
-      </Item5>
+      </Item8>
     </Files>
     <RequiredPkgs>
       <Item1>

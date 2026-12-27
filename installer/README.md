@@ -14,13 +14,25 @@ Prints one path per line. Sources:
 - macOS: `/Applications/Lazarus.app/Contents/MacOS/lazarus`, `~/Applications/...`
 - Windows: run `detect_lazarus.ps1` (phase P3)
 
-## Install (manual until GUI exists)
+## Install (POSIX)
+
+```bash
+chmod +x luni-setup detect_lazarus.sh
+./luni-setup
+```
+
+The script runs `lazbuild` on `luni.lpk`, `luni_components.lpk`, and `luni_design.lpk`, copies the **Luni Application** template into `~/.lazarus/project_templates/`, and prompts before IDE rebuild.
+
+Windows: `.\luni-setup.ps1 -LazarusDir 'C:\lazarus'`
+
+## Install (manual)
 
 ```bash
 export LAZARUS_DIR=/path/to/lazarus
-"$LAZARUS_DIR/../lazbuild" packages/luni_components/luni_components.lpk
-"$LAZARUS_DIR/../lazbuild" packages/luni_design/luni_design.lpk
-# Register package path in IDE → Package → Open package file, Install, Rebuild IDE
+"$LAZARUS_DIR/lazbuild" luni.lpk
+"$LAZARUS_DIR/lazbuild" packages/luni_components/luni_components.lpk
+"$LAZARUS_DIR/lazbuild" packages/luni_design/luni_design.lpk
+# Package → Open package file → LuniDesign → Install → Rebuild IDE
 ```
 
 See Spec 11 (`.agents/rules/specs/11-luni-lazarus-components-installer.md`) for the full flow and SDD sync rules.
