@@ -20,7 +20,15 @@ implementation
 constructor TMainForm.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
+  Caption := 'Luni Application';
+  Width := 400;
+  Height := 300;
   BtnHello := TLuniButton.Create(Self);
+  BtnHello.Name := 'BtnHello';
+  BtnHello.Left := 120;
+  BtnHello.Top := 120;
+  BtnHello.Width := 160;
+  BtnHello.Height := 32;
   BtnHello.Caption := 'Hello Luni';
   BtnHello.OnClick := @BtnHelloClick;
 end;

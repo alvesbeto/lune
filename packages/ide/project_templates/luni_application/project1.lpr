@@ -3,8 +3,9 @@ program project1;
 {$mode objfpc}{$H+}
 
 uses
-  luni,
+  SysUtils,
   luni_form,
+  luni_form_runtime,
   Unit1;
 
 var
@@ -13,8 +14,7 @@ var
 begin
   Form1 := TMainForm.Create(nil);
   try
-    Form1.Show;
-    // Native loop: TLuniRuntime + platform host (Spec 11 P2)
+    RunLuniForm(Form1);
   finally
     Form1.Free;
   end;

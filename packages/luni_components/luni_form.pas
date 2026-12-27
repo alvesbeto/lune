@@ -16,6 +16,7 @@ type
     FOnShow, FOnClose, FOnResize: TNotifyEvent;
     procedure SetCaption(const Value: string);
   public
+    constructor Create(AOwner: TComponent); override;
     procedure Show; virtual;
     procedure Close; virtual;
   published
@@ -26,6 +27,13 @@ type
   end;
 
 implementation
+
+constructor TLuniForm.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  Width := 400;
+  Height := 300;
+end;
 
 procedure TLuniForm.SetCaption(const Value: string);
 begin

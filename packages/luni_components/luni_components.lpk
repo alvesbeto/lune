@@ -34,6 +34,10 @@
         <Filename Value="luni_button.pas"/>
         <UnitName Value="luni_button"/>
       </Item4>
+      <Item5>
+        <Filename Value="luni_form_runtime.pas"/>
+        <UnitName Value="luni_form_runtime"/>
+      </Item5>
     </Files>
     <RequiredPkgs>
       <Item1>
