@@ -5,6 +5,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LOG="${TMPDIR:-/tmp}/luni-setup-$$.log"
+# shellcheck source=luni-system-deps.sh
+source "$SCRIPT_DIR/luni-system-deps.sh"
 
 msg() { echo "$*" | tee -a "$LOG" >&2; }
 die() { msg "ERROR: $*"; exit 1; }
@@ -72,25 +74,85 @@ msg "Lazarus: $LAZARUS_ROOT"
 
 export FPC="${FPC:-$(command -v fpc || true)}"
 export LAZARUS_DIR="$LAZARUS_ROOT"
-msg "Building runtime packages (FPC)..."
-"$ROOT/scripts/lazarus-build-packages.sh" 2>&1 | tee -a "$LOG"
-msg "Design-time: open packages/luni_design/luni_design.lpk in Lazarus, then Install."
+export LUNI_LAZARUS_REBUILD_IDE="${LUNI_LAZARUS_REBUILD_IDE:-1}"
+
+REBUILD_IDE=1
+if [[ "${LUNI_LAZARUS_REBUILD_IDE}" == 0 ]]; then
+  REBUILD_IDE=0
+  msg "LUNI_LAZARUS_REBUILD_IDE=0: skipping IDE rebuild."
+elif [[ "${LUNI_SETUP_SKIP_CONFIRM:-0}" == 1 ]]; then
+  REBUILD_IDE=1
+elif gui_confirm "Luni setup" "Rebuild Lazarus IDE with LuniDesign (recommended, may take a few minutes)?"; then
+  REBUILD_IDE=1
+else
+  REBUILD_IDE=0
+  msg "Skipping IDE rebuild (set LUNI_LAZARUS_REBUILD_IDE=1 to force)."
+fi
+export LUNI_LAZARUS_REBUILD_IDE="$REBUILD_IDE"
+export LUNI_SETUP_SKIP_CONFIRM="${LUNI_SETUP_SKIP_CONFIRM:-0}"
+export LUNI_SETUP_SUDO_PASSWORD="${LUNI_SETUP_SUDO_PASSWORD:-}"
+export LUNI_SETUP_SUDO_PASSWORD_FILE="${LUNI_SETUP_SUDO_PASSWORD_FILE:-}"
+export LUNI_SETUP_INSTALL_APT_DEPS="${LUNI_SETUP_INSTALL_APT_DEPS:-}"
+
+# Repair only when IDE was left half-installed (static LuniDesign but no valid .lpk link).
+luni_need_repair_before_setup() {
+  local pcp="${LAZARUS_PRIMARY_CONFIG_PATH:-$HOME/.lazarus}"
+  local pkgxml="$pcp/packagefiles.xml"
+  grep -q 'luni_design' "$pcp/staticpackages.inc" 2>/dev/null || return 1
+  grep -q 'LuniDesign\.lpk' "$pkgxml" 2>/dev/null && return 1
+  return 0
+}
+if luni_need_repair_before_setup; then
+  msg "Cleaning half-installed LuniDesign IDE flags before setup..."
+  LAZARUS_PRIMARY_CONFIG_PATH="${LAZARUS_PRIMARY_CONFIG_PATH:-$HOME/.lazarus}" \
+    "$ROOT/scripts/lazarus-repair-ide-state.sh" || true
+fi
+
+if [[ "$REBUILD_IDE" == 1 ]] && luni_gtk2_dev_missing; then
+  if luni_try_install_apt_deps; then
+    msg "Installed apt packages for Lazarus IDE rebuild (libgtk2.0-dev)."
+  elif luni_should_install_apt_deps && ! luni_sudo_has_password && ! sudo -n true 2>/dev/null; then
+    msg "GTK dev libraries missing. For non-interactive install set LUNI_SETUP_SUDO_PASSWORD or LUNI_SETUP_SUDO_PASSWORD_FILE."
+  fi
+fi
+
+run_lazarus_install() {
+  set +e
+  "$ROOT/scripts/lazarus-install-ide.sh" 2>&1 | tee -a "$LOG"
+  INSTALL_RC=${PIPESTATUS[0]}
+  set -e
+}
+
+msg "Installing Luni packages + Lazarus integration..."
+run_lazarus_install
+if [[ "$INSTALL_RC" == 2 && "$REBUILD_IDE" == 1 ]] && luni_try_install_apt_deps; then
+  msg "Retrying Lazarus IDE rebuild after apt dependencies..."
+  run_lazarus_install
+fi
+
+if [[ "$INSTALL_RC" == 2 ]]; then
+  msg "LuniDesign compiled; IDE rebuild pending (see log — often libgtk2.0-dev)."
+elif [[ "$INSTALL_RC" != 0 ]]; then
+  die "lazarus-install-ide failed (exit $INSTALL_RC). Log: $LOG"
+fi
 
 TEMPLATE_SRC="$ROOT/packages/ide/project_templates/luni_application"
 TEMPLATE_DEST="$HOME/.lazarus/project_templates/luni_application"
 if [[ -d "$TEMPLATE_SRC" ]]; then
   mkdir -p "$TEMPLATE_DEST"
   cp -a "$TEMPLATE_SRC/." "$TEMPLATE_DEST/"
-  msg "Installed template -> $TEMPLATE_DEST"
+  IDE_TEMPLATE_DEST="$HOME/.lazarus/ide/project_templates/luni_application"
+  mkdir -p "$(dirname "$IDE_TEMPLATE_DEST")"
+  ln -sfn "$TEMPLATE_DEST" "$IDE_TEMPLATE_DEST"
+  msg "Installed template -> $TEMPLATE_DEST (and $IDE_TEMPLATE_DEST)"
 fi
 
-if gui_confirm "Luni setup" "Rebuild Lazarus IDE so LuniDesign registers (recommended)?"; then
-  if [[ -x "$LAZARUS_ROOT/lazarus" ]]; then
-    msg "Run: cd '$LAZARUS_ROOT' && make bigide"
-    msg "Or use Lazarus: Package → Install/Uninstall packages → LuniDesign → Compile → Restart IDE."
-  fi
-else
-  msg "Skipped rebuild hint. Install LuniDesign from Package → Open package file."
+if [[ "$INSTALL_RC" == 0 && "$REBUILD_IDE" == 1 ]]; then
+  msg "Restart Lazarus if it was open (IDE was rebuilt with LuniDesign)."
+elif [[ "$INSTALL_RC" == 2 ]]; then
+  msg "After installing libgtk2.0-dev, run: LUNI_LAZARUS_REBUILD_IDE=1 $ROOT/scripts/lazarus-install-ide.sh"
+elif [[ "$REBUILD_IDE" == 0 ]]; then
+  msg "IDE rebuild was skipped — run: LUNI_LAZARUS_REBUILD_IDE=1 $ROOT/scripts/lazarus-install-ide.sh"
 fi
 
-msg "Done. Enable design package: $ROOT/packages/luni_design/luni_design.lpk"
+msg "Done."

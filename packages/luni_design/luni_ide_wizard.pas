@@ -11,26 +11,39 @@ procedure RegisterLuniProjectWizard;
 implementation
 
 uses
-  SysUtils, Classes, Forms, Dialogs, FileUtil, LazarusIDEIntf, IDEIntf, ProjectIntf,
-  ProjectDescriptors;
+  SysUtils, Classes, Controls, Forms, Dialogs, FileUtil, LazIDEIntf, ProjectIntf;
 
 type
   TLuniApplicationDescriptor = class(TProjectDescriptor)
+  private
+    FDestDir: string;
   public
     constructor Create; override;
-    function GetGroup: string; override;
     function GetLocalizedName: string; override;
-    function GetDescription: string; override;
-    function InitProject: TModalResult; override;
+    function GetLocalizedDescription: string; override;
+  protected
+    function DoInitDescriptor: TModalResult; override;
+  public
+    function CreateStartFiles(AProject: TLazProject): TModalResult; override;
   end;
 
 function TemplateRoot: string;
+var
+  HomeDir: string;
 begin
-  Result := ExpandFileName(IncludeTrailingPathDelimiter(ExtractFileDir(GetModuleName(False)))
-    + '../../../ide/project_templates/luni_application/');
-  if not DirectoryExists(Result) then
-    Result := ExpandFileName(IncludeTrailingPathDelimiter(ExtractFileDir(GetModuleName(True)))
-      + '../../../packages/ide/project_templates/luni_application/');
+  HomeDir := GetEnvironmentVariable('HOME');
+  if HomeDir <> '' then begin
+    Result := ExpandFileName(IncludeTrailingPathDelimiter(HomeDir)
+      + '.lazarus/project_templates/luni_application/');
+    if DirectoryExists(Result) then
+      Exit;
+  end;
+  Result := ExpandFileName(IncludeTrailingPathDelimiter(ExtractFileDir(GetModuleName(0)))
+    + '../ide/project_templates/luni_application/');
+  if DirectoryExists(Result) then
+    Exit;
+  Result := ExpandFileName(IncludeTrailingPathDelimiter(ExtractFileDir(GetModuleName(0)))
+    + '../../packages/ide/project_templates/luni_application/');
 end;
 
 procedure CopyTemplate(const DestDir, SrcDir: string);
@@ -57,12 +70,7 @@ begin
   inherited Create;
   Name := 'LuniApplicationProject';
   Flags := [pfMainUnitHasCreateFormStatements, pfMainUnitHasTitleStatement,
-    pfUseFlags, pfEditorShowsFlags];
-end;
-
-function TLuniApplicationDescriptor.GetGroup: string;
-begin
-  Result := 'Luni';
+    pfUseDefaultCompilerOptions];
 end;
 
 function TLuniApplicationDescriptor.GetLocalizedName: string;
@@ -70,16 +78,17 @@ begin
   Result := 'Luni Application';
 end;
 
-function TLuniApplicationDescriptor.GetDescription: string;
+function TLuniApplicationDescriptor.GetLocalizedDescription: string;
 begin
   Result := 'Native Luni UI (no LCL in the executable). Uses .lunefm and RunLuniForm.';
 end;
 
-function TLuniApplicationDescriptor.InitProject: TModalResult;
+function TLuniApplicationDescriptor.DoInitDescriptor: TModalResult;
 var
   Dir, Src: string;
 begin
   Result := mrCancel;
+  FDestDir := '';
   if MessageDlg(
     'Luni Application uses native Luni UI (.lunefm, no LCL in the executable).'#13#10 +
     'For a classic Lazarus LCL project, cancel and choose File → New Project → Application.',
@@ -101,14 +110,21 @@ begin
     Exit;
   end;
   CopyTemplate(Dir, Src);
-  if LazarusIDE <> nil then
-    LazarusIDE.OpenProject(IncludeTrailingPathDelimiter(Dir) + 'project1.lpi', []);
+  FDestDir := IncludeTrailingPathDelimiter(Dir);
   Result := mrOK;
+end;
+
+function TLuniApplicationDescriptor.CreateStartFiles(AProject: TLazProject): TModalResult;
+begin
+  Result := mrOK;
+  if (FDestDir = '') or (LazarusIDE = nil) then
+    Exit;
+  Result := LazarusIDE.DoOpenProjectFile(FDestDir + 'project1.lpi', []);
 end;
 
 procedure RegisterLuniProjectWizard;
 begin
-  RegisterProjectDescriptor(TLuniApplicationDescriptor);
+  RegisterProjectDescriptor(TLuniApplicationDescriptor.Create);
 end;
 
 end.

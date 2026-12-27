@@ -33,21 +33,4 @@ echo "[lazarus] compiling LuniComponents…"
   -Fu"$ROOT/packages/luni_components" \
   "$ROOT/packages/luni_components/luni_components.pas"
 
-# LuniDesign needs the full Lazarus IDE unit tree (LazarusIDEIntf, etc.).
-# lazbuild from CLI often compiles only the empty 12-line stub — use the IDE instead.
-echo "[lazarus] LuniDesign: compile/install in Lazarus (not via CLI lazbuild)."
-echo "  → ./scripts/gen-lunilib-pas.sh  (restores luni_design.pas from packaging/lazarus/)"
-echo "  → Package → Open → packages/luni_design/luni_design.lpk → Compile → Install → Rebuild IDE"
-if [[ "${LUNI_LAZBUILD_DESIGN:-0}" == 1 ]]; then
-  if [[ -z "${LAZARUS_DIR:-}" ]] && [[ -x /usr/lib/lazarus/4.4/lazbuild ]]; then
-    LAZARUS_DIR=/usr/lib/lazarus/4.4
-  fi
-  if [[ -n "${LAZARUS_DIR:-}" ]] && [[ -x "${LAZARUS_DIR}/lazbuild" ]]; then
-    echo "[lazarus] LUNI_LAZBUILD_DESIGN=1: trying lazbuild (may only build the package driver)…"
-    "$ROOT/scripts/gen-lunilib-pas.sh"
-    "${LAZARUS_DIR}/lazbuild" --lazarusdir="$LAZARUS_DIR" --build-all \
-      "$ROOT/packages/luni_design/luni_design.lpk" || true
-  fi
-fi
-
 "$ROOT/scripts/verify-lazarus-packages.sh"

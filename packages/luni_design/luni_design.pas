@@ -1,23 +1,23 @@
-{ Lazarus package driver for LuniDesign. }
+{ This file was automatically created by Lazarus. Do not edit!
+  This source is only used to compile and install the package.
+ }
 
 unit luni_design;
 
-{$mode objfpc}{$H+}
-
 {$warn 5023 off : no warning about unused units}
-
 interface
 
 uses
-  Classes, SysUtils, LazarusPackageIntf, luni_design_reg;
+  luni_design_reg, luni_control_editor, luni_design_canvas, luni_ide_wizard, 
+  LazarusPackageIntf;
 
 implementation
 
 procedure Register;
 begin
-  luni_design_reg.Register;
+  RegisterUnit('luni_design_reg', @luni_design_reg.Register);
 end;
 
 initialization
-  RegisterPackage;
+  RegisterPackage('LuniDesign', @Register);
 end.

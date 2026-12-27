@@ -9,8 +9,10 @@ if [[ -z "${LAZARUS_DIR:-}" ]]; then
 fi
 LAZ_IDE_WIDGETSET="${LAZ_IDE_WIDGETSET:-gtk2}"
 LUNI_LAZ_IDE_FPC_PATHS=(
+  -Fu"$LAZARUS_DIR/components/buildintf/units/x86_64-linux"
   -Fu"$LAZARUS_DIR/lcl/units/x86_64-linux/${LAZ_IDE_WIDGETSET}"
   -Fu"$LAZARUS_DIR/lcl/units/x86_64-linux"
+  -Fu"$LAZARUS_DIR/components/lazutils/lib/x86_64-linux"
   -Fu"$LAZARUS_DIR/components/lazutils/lib/x86_64-linux-${LAZ_IDE_WIDGETSET}"
   -Fu"$LAZARUS_DIR/packager/units/x86_64-linux"
   -Fu"$LAZARUS_DIR/packager/registration"

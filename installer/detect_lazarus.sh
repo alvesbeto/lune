@@ -14,7 +14,6 @@ emit() {
 
 case "$(uname -s)" in
   Linux)
-    emit "$HOME/.lazarus"
     emit /usr/share/lazarus
     emit /usr/local/share/lazarus
     for d in /usr/lib/lazarus/*; do

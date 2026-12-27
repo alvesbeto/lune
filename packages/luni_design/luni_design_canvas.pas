@@ -7,11 +7,11 @@ unit luni_design_canvas;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Dialogs, ComponentEditors,
+  Classes, SysUtils, Math, Types, Forms, Controls, Graphics, ExtCtrls, Dialogs, ComponentEditors,
   luni_component_base, luni_form, luni_panel, luni_button, luni_label, luni_edit_control,
   luni_fm_stream;
 
-procedure ShowLuniDesignCanvas(AForm: TLuniForm; ADesigner: TComponentDesigner);
+procedure ShowLuniDesignCanvas(AForm: TLuniForm; ADesigner: TComponentEditorDesigner);
 
 implementation
 
@@ -31,7 +31,7 @@ type
       X, Y: Integer);
   private
     FRoot: TLuniForm;
-    FDesigner: TComponentDesigner;
+    FDesigner: TComponentEditorDesigner;
     FSelected: TLuniControl;
     FDragKind: (dkNone, dkMove, dkResize);
     FActiveHandle: THandleKind;
@@ -40,16 +40,16 @@ type
     function Snap(V: Integer): Integer;
     function FindControlAt(X, Y: Integer): TLuniControl;
     function HandleAt(C: TLuniControl; X, Y: Integer): THandleKind;
-    procedure DrawControl(Canvas: TCanvas; C: TLuniControl; Selected: Boolean);
+    procedure DrawControl(ACanvas: TCanvas; C: TLuniControl; Selected: Boolean);
     function ControlRect(C: TLuniControl): TRect;
   public
-    procedure LoadRoot(AForm: TLuniForm; ADesigner: TComponentDesigner);
+    procedure LoadRoot(AForm: TLuniForm; ADesigner: TComponentEditorDesigner);
   end;
 
 var
   CanvasInstance: TLuniDesignCanvasForm;
 
-procedure ShowLuniDesignCanvas(AForm: TLuniForm; ADesigner: TComponentDesigner);
+procedure ShowLuniDesignCanvas(AForm: TLuniForm; ADesigner: TComponentEditorDesigner);
 begin
   if CanvasInstance = nil then
     CanvasInstance := TLuniDesignCanvasForm.Create(nil);
@@ -68,7 +68,7 @@ begin
   Result := Rect(C.Left, C.Top, C.Left + C.Width, C.Top + C.Height);
 end;
 
-procedure TLuniDesignCanvasForm.DrawControl(Canvas: TCanvas; C: TLuniControl; Selected: Boolean);
+procedure TLuniDesignCanvasForm.DrawControl(ACanvas: TCanvas; C: TLuniControl; Selected: Boolean);
 var
   R: TRect;
   Cap: string;
@@ -78,13 +78,13 @@ begin
   if not C.Visible then
     Exit;
   R := ControlRect(C);
-  Canvas.Pen.Color := clNavy;
+  ACanvas.Pen.Color := clNavy;
   if Selected then
-    Canvas.Pen.Width := 2
+    ACanvas.Pen.Width := 2
   else
-    Canvas.Pen.Width := 1;
-  Canvas.Brush.Color := $00E8E8E8;
-  Canvas.Rectangle(R);
+    ACanvas.Pen.Width := 1;
+  ACanvas.Brush.Color := $00E8E8E8;
+  ACanvas.Rectangle(R);
   Cap := C.Name;
   if C is TLuniButton then
     Cap := TLuniButton(C).Caption
@@ -92,19 +92,19 @@ begin
     Cap := TLuniLabel(C).Caption
   else if C is TLuniEdit then
     Cap := TLuniEdit(C).Text;
-  Canvas.Font.Color := clBlack;
-  Canvas.TextRect(R, R.Left + 4, R.Top + 4, Cap);
+  ACanvas.Font.Color := clBlack;
+  ACanvas.TextRect(R, R.Left + 4, R.Top + 4, Cap);
   if not Selected then
     Exit;
   H := 6;
   HR := Rect(R.Left - H, R.Top - H, R.Left + H, R.Top + H);
-  Canvas.FillRect(HR);
+  ACanvas.FillRect(HR);
   HR := Rect(R.Right - H, R.Top - H, R.Right + H, R.Top + H);
-  Canvas.FillRect(HR);
+  ACanvas.FillRect(HR);
   HR := Rect(R.Left - H, R.Bottom - H, R.Left + H, R.Bottom + H);
-  Canvas.FillRect(HR);
+  ACanvas.FillRect(HR);
   HR := Rect(R.Right - H, R.Bottom - H, R.Right + H, R.Bottom + H);
-  Canvas.FillRect(HR);
+  ACanvas.FillRect(HR);
 end;
 
 function TLuniDesignCanvasForm.FindControlAt(X, Y: Integer): TLuniControl;
@@ -151,7 +151,7 @@ begin
   if (Y >= R.Top) and (Y <= R.Bottom) and (Abs(X - R.Right) <= Tolerance) then Exit(hhRight);
 end;
 
-procedure TLuniDesignCanvasForm.LoadRoot(AForm: TLuniForm; ADesigner: TComponentDesigner);
+procedure TLuniDesignCanvasForm.LoadRoot(AForm: TLuniForm; ADesigner: TComponentEditorDesigner);
 begin
   FRoot := AForm;
   FDesigner := ADesigner;

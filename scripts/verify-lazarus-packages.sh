@@ -14,7 +14,7 @@ grep -q 'uses' "$ROOT/packaging/lazarus/lunilib.driver.pas" || err "missing luni
 [[ -f "$ROOT/packages/luni_components/lib/x86_64-linux/luni_form_runtime.ppu" ]] \
   || err "LuniComponents incomplete (no luni_form_runtime.ppu)"
 if [[ ! -f "$ROOT/packages/luni_design/lib/x86_64-linux/luni_design_reg.ppu" ]]; then
-  echo "verify-lazarus-packages: note — LuniDesign not built yet (install luni_design.lpk in Lazarus IDE)" >&2
+  echo "verify-lazarus-packages: note — LuniDesign not built yet (run scripts/lazarus-install-ide.sh)" >&2
 else
   echo "verify-lazarus-packages: LuniDesign .ppu present"
 fi

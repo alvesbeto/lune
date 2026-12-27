@@ -5,7 +5,7 @@ unit luni_control_editor;
 interface
 
 uses
-  Classes, SysUtils, ComponentEditors, Dialogs, Forms, LazarusIDEIntf, luni_component_base,
+  Classes, SysUtils, ComponentEditors, Dialogs, Forms, LazIDEIntf, luni_component_base,
   luni_form, luni_design_canvas, luni_fm_stream;
 
 type
@@ -108,7 +108,7 @@ begin
   F := TLuniForm(Component);
   Path := '';
   if (LazarusIDE <> nil) and (LazarusIDE.ActiveProject <> nil) then
-    Path := IncludeTrailingPathDelimiter(LazarusIDE.ActiveProject.ProjectDirectory)
+    Path := IncludeTrailingPathDelimiter(LazarusIDE.ActiveProject.Directory)
       + F.Name + '.lunefm';
   if Path = '' then
     Path := F.Name + '.lunefm';
