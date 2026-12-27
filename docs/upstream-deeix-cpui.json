@@ -6,8 +6,8 @@
   "lastSeenSha": "29ceceecaf4620e36ae6572a95b99c2403cb0f73",
   "lastSeenMessage": "feat: add progress ring, statistic, popconfirm, timeline, rating and copy button (#656)",
   "lastSeenAt": "2026-12-24T13:32:00Z",
-  "lastCheckedAt": "2026-12-24T13:32:00Z",
-  "lastSyncNotes": "2026-12-24 run: #656 DEFER — copy/timeline align with rune-kit-core backlog; ring/statistic/popconfirm/rating need kit spec before Pascal PORT.",
+  "lastCheckedAt": "2026-12-27T13:32:00Z",
+  "lastSyncNotes": "2026-12-27 catch-up: 0 new commits; #656 still DEFER (Rune kit first).",
   "ported": [],
   "skip": [
     "Rust module tree copied verbatim without Pascal gate",
