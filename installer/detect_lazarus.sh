@@ -17,6 +17,9 @@ case "$(uname -s)" in
     emit "$HOME/.lazarus"
     emit /usr/share/lazarus
     emit /usr/local/share/lazarus
+    for d in /usr/lib/lazarus/*; do
+      [[ -d "$d" ]] && emit "$d"
+    done
     ;;
   Darwin)
     emit "/Applications/Lazarus.app/Contents/MacOS"

@@ -1,4 +1,4 @@
-unit luni_edit;
+unit luni_edit_control;
 
 {$mode objfpc}{$H+}
 

@@ -13,3 +13,4 @@ pascal/*/lib/
 *.ppm
 *.png
 !demo/*.png
+/luni.pas

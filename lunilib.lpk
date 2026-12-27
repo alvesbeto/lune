@@ -1,0 +1,301 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="Lunilib" />
+    <Type Value="RunTimeOnly" />
+    <AutoUpdate Value="Manually" />
+    <Author Value="Luni Contributors" />
+    <Description Value="Pure Free Pascal GPU and headless UI framework ported from anomalyco/rune (zero LCL dependency)." />
+    <License Value="MIT OR Apache-2.0" />
+    <CompilerOptions>
+      <Version Value="11" />
+      <SearchPaths>
+        <OtherUnitFiles Value="src;src/core;src/motion;src/taffy;src/image;src/text;src/edit;src/render;src/gpu;src/platform;src/runtime;src/kit;src/tooling;src/highlights;src/spell;src/i18n;src/fx;src/mermaid;src/notify;src/perf;src/media;src/knobs" />
+        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
+      </SearchPaths>
+      <Parsing>
+        <SyntaxOptions>
+          <SyntaxMode Value="objfpc" />
+          <UseAnsiStrings Value="True" />
+        </SyntaxOptions>
+      </Parsing>
+    </CompilerOptions>
+    <Files>
+      <Item1>
+        <Filename Value="lunilib.pas" />
+        <UnitName Value="Lunilib" />
+      </Item1>
+      <Item2>
+        <Filename Value="src/luni.pas" />
+        <UnitName Value="luni" />
+      </Item2>
+      <Item3>
+        <Filename Value="src/core/luni_core_color.pas" />
+        <UnitName Value="luni_core_color" />
+      </Item3>
+      <Item4>
+        <Filename Value="src/core/luni_core_machine.pas" />
+        <UnitName Value="luni_core_machine" />
+      </Item4>
+      <Item5>
+        <Filename Value="src/core/luni_core_diagnostic.pas" />
+        <UnitName Value="luni_core_diagnostic" />
+      </Item5>
+      <Item6>
+        <Filename Value="src/core/luni_core_dirs.pas" />
+        <UnitName Value="luni_core_dirs" />
+      </Item6>
+      <Item7>
+        <Filename Value="src/core/luni_core_time.pas" />
+        <UnitName Value="luni_core_time" />
+      </Item7>
+      <Item8>
+        <Filename Value="src/core/luni_core_time_local.pas" />
+        <UnitName Value="luni_core_time_local" />
+      </Item8>
+      <Item9>
+        <Filename Value="src/core/luni_core_shape.pas" />
+        <UnitName Value="luni_core_shape" />
+      </Item9>
+      <Item10>
+        <Filename Value="src/core/luni_stroke_tri.pas" />
+        <UnitName Value="luni_stroke_tri" />
+      </Item10>
+      <Item11>
+        <Filename Value="src/core/luni_stroke_expand.pas" />
+        <UnitName Value="luni_stroke_expand" />
+      </Item11>
+      <Item12>
+        <Filename Value="src/core/luni_core_stroke.pas" />
+        <UnitName Value="luni_core_stroke" />
+      </Item12>
+      <Item13>
+        <Filename Value="src/core/luni_core_cold.pas" />
+        <UnitName Value="luni_core_cold" />
+      </Item13>
+      <Item14>
+        <Filename Value="src/core/luni_core_env.pas" />
+        <UnitName Value="luni_core_env" />
+      </Item14>
+      <Item15>
+        <Filename Value="src/core/luni_core_live.pas" />
+        <UnitName Value="luni_core_live" />
+      </Item15>
+      <Item16>
+        <Filename Value="src/core/luni_core_growth.pas" />
+        <UnitName Value="luni_core_growth" />
+      </Item16>
+      <Item17>
+        <Filename Value="src/core/luni_core_growth_pace.pas" />
+        <UnitName Value="luni_core_growth_pace" />
+      </Item17>
+      <Item18>
+        <Filename Value="src/core/luni_core_growth_walk.pas" />
+        <UnitName Value="luni_core_growth_walk" />
+      </Item18>
+      <Item19>
+        <Filename Value="src/core/luni_core_theme.pas" />
+        <UnitName Value="luni_core_theme" />
+      </Item19>
+      <Item20>
+        <Filename Value="src/core/luni_core_task.pas" />
+        <UnitName Value="luni_core_task" />
+      </Item20>
+      <Item21>
+        <Filename Value="src/core/luni_core_marks.pas" />
+        <UnitName Value="luni_core_marks" />
+      </Item21>
+      <Item22>
+        <Filename Value="src/core/luni_core_latest.pas" />
+        <UnitName Value="luni_core_latest" />
+      </Item22>
+      <Item23>
+        <Filename Value="src/core/luni_core_tok.pas" />
+        <UnitName Value="luni_core_tok" />
+      </Item23>
+      <Item24>
+        <Filename Value="src/motion/luni_motion_easing.pas" />
+        <UnitName Value="luni_motion_easing" />
+      </Item24>
+      <Item25>
+        <Filename Value="src/motion/luni_motion_gesture.pas" />
+        <UnitName Value="luni_motion_gesture" />
+      </Item25>
+      <Item26>
+        <Filename Value="src/motion/luni_motion_spring.pas" />
+        <UnitName Value="luni_motion_spring" />
+      </Item26>
+      <Item27>
+        <Filename Value="src/motion/luni_motion_store.pas" />
+        <UnitName Value="luni_motion_store" />
+      </Item27>
+      <Item28>
+        <Filename Value="src/taffy/luni_taffy.pas" />
+        <UnitName Value="luni_taffy" />
+      </Item28>
+      <Item29>
+        <Filename Value="src/image/luni_image_place.pas" />
+        <UnitName Value="luni_image_place" />
+      </Item29>
+      <Item30>
+        <Filename Value="src/image/luni_image_shelf.pas" />
+        <UnitName Value="luni_image_shelf" />
+      </Item30>
+      <Item31>
+        <Filename Value="src/image/luni_image.pas" />
+        <UnitName Value="luni_image" />
+      </Item31>
+      <Item32>
+        <Filename Value="src/text/luni_text_layout.pas" />
+        <UnitName Value="luni_text_layout" />
+      </Item32>
+      <Item33>
+        <Filename Value="src/text/luni_text_bidi.pas" />
+        <UnitName Value="luni_text_bidi" />
+      </Item33>
+      <Item34>
+        <Filename Value="src/text/luni_text.pas" />
+        <UnitName Value="luni_text" />
+      </Item34>
+      <Item35>
+        <Filename Value="src/edit/luni_edit.pas" />
+        <UnitName Value="luni_edit" />
+      </Item35>
+      <Item36>
+        <Filename Value="src/render/luni_render_types.pas" />
+        <UnitName Value="luni_render_types" />
+      </Item36>
+      <Item37>
+        <Filename Value="src/render/luni_ref.pas" />
+        <UnitName Value="luni_ref" />
+      </Item37>
+      <Item38>
+        <Filename Value="src/gpu/luni_staging.pas" />
+        <UnitName Value="luni_staging" />
+      </Item38>
+      <Item39>
+        <Filename Value="src/gpu/luni_gpu_gl.pas" />
+        <UnitName Value="luni_gpu_gl" />
+      </Item39>
+      <Item40>
+        <Filename Value="src/platform/luni_clipboard.pas" />
+        <UnitName Value="luni_clipboard" />
+      </Item40>
+      <Item41>
+        <Filename Value="src/platform/luni_window_x11.pas" />
+        <UnitName Value="luni_window_x11" />
+      </Item41>
+      <Item42>
+        <Filename Value="src/runtime/luni_tx.pas" />
+        <UnitName Value="luni_tx" />
+      </Item42>
+      <Item43>
+        <Filename Value="src/runtime/luni_el.pas" />
+        <UnitName Value="luni_el" />
+      </Item43>
+      <Item44>
+        <Filename Value="src/runtime/luni_runtime_growth.pas" />
+        <UnitName Value="luni_runtime_growth" />
+      </Item44>
+      <Item45>
+        <Filename Value="src/runtime/luni_runtime.pas" />
+        <UnitName Value="luni_runtime" />
+      </Item45>
+      <Item46>
+        <Filename Value="src/kit/luni_kit.pas" />
+        <UnitName Value="luni_kit" />
+      </Item46>
+      <Item47>
+        <Filename Value="src/tooling/luni_tooling.pas" />
+        <UnitName Value="luni_tooling" />
+      </Item47>
+      <Item48>
+        <Filename Value="src/core/luni_core_gradient.pas" />
+        <UnitName Value="luni_core_gradient" />
+      </Item48>
+      <Item49>
+        <Filename Value="src/core/luni_core_prefs.pas" />
+        <UnitName Value="luni_core_prefs" />
+      </Item49>
+      <Item50>
+        <Filename Value="src/core/luni_core_tracked.pas" />
+        <UnitName Value="luni_core_tracked" />
+      </Item50>
+      <Item51>
+        <Filename Value="src/motion/luni_motion_keyframes.pas" />
+        <UnitName Value="luni_motion_keyframes" />
+      </Item51>
+      <Item52>
+        <Filename Value="src/highlights/luni_highlights.pas" />
+        <UnitName Value="luni_highlights" />
+      </Item52>
+      <Item53>
+        <Filename Value="src/spell/luni_spell.pas" />
+        <UnitName Value="luni_spell" />
+      </Item53>
+      <Item54>
+        <Filename Value="src/i18n/luni_i18n.pas" />
+        <UnitName Value="luni_i18n" />
+      </Item54>
+      <Item55>
+        <Filename Value="src/fx/luni_fx.pas" />
+        <UnitName Value="luni_fx" />
+      </Item55>
+      <Item56>
+        <Filename Value="src/mermaid/luni_mermaid.pas" />
+        <UnitName Value="luni_mermaid" />
+      </Item56>
+      <Item57>
+        <Filename Value="src/notify/luni_notify.pas" />
+        <UnitName Value="luni_notify" />
+      </Item57>
+      <Item58>
+        <Filename Value="src/perf/luni_perf.pas" />
+        <UnitName Value="luni_perf" />
+      </Item58>
+      <Item59>
+        <Filename Value="src/media/luni_media.pas" />
+        <UnitName Value="luni_media" />
+      </Item59>
+      <Item60>
+        <Filename Value="src/knobs/luni_knobs.pas" />
+        <UnitName Value="luni_knobs" />
+      </Item60>
+      <Item61>
+        <Filename Value="src/gpu/luni_gpu_vk.pas" />
+        <UnitName Value="luni_gpu_vk" />
+      </Item61>
+      <Item62>
+        <Filename Value="src/motion/luni_motion_loop.pas" />
+        <UnitName Value="luni_motion_loop" />
+      </Item62>
+      <Item63>
+        <Filename Value="src/platform/luni_platform_dialogs.pas" />
+        <UnitName Value="luni_platform_dialogs" />
+      </Item63>
+      <Item64>
+        <Filename Value="src/runtime/luni_a11y.pas" />
+        <UnitName Value="luni_a11y" />
+      </Item64>
+      <Item65>
+        <Filename Value="src/platform/luni_window_wayland.pas" />
+        <UnitName Value="luni_window_wayland" />
+      </Item65>
+      <Item66>
+        <Filename Value="src/platform/luni_platform_host.pas" />
+        <UnitName Value="luni_platform_host" />
+      </Item66>
+    </Files>
+    <RequiredPkgs>
+      <Item1>
+        <PackageName Value="FCL" />
+      </Item1>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)" />
+    </UsageOptions>
+    <PublishOptions>
+      <Version Value="2" />
+    </PublishOptions>
+  </Package>
+</CONFIG>

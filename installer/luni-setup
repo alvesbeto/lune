@@ -61,7 +61,7 @@ msg "Lazarus: $LAZARUS_ROOT"
 
 export FPC="${FPC:-$(command -v fpc || true)}"
 msg "Building packages..."
-"$LAZBUILD" --lazarusdir="$LAZARUS_ROOT" "$ROOT/luni.lpk" 2>&1 | tee -a "$LOG"
+"$LAZBUILD" --lazarusdir="$LAZARUS_ROOT" "$ROOT/lunilib.lpk" 2>&1 | tee -a "$LOG"
 "$LAZBUILD" --lazarusdir="$LAZARUS_ROOT" "$ROOT/packages/luni_components/luni_components.lpk" 2>&1 | tee -a "$LOG"
 "$LAZBUILD" --lazarusdir="$LAZARUS_ROOT" "$ROOT/packages/luni_design/luni_design.lpk" 2>&1 | tee -a "$LOG"
 

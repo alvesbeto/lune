@@ -1,63 +1,67 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <CONFIG>
   <Package Version="5">
-    <Name Value="LuniComponents"/>
-    <Type Value="RunTimeOnly"/>
-    <Description Value="Luni visual component layer (TLuniForm, TLuniButton, …) — runtime, zero LCL in applications."/>
-    <License Value="MIT OR Apache-2.0"/>
+    <Name Value="LuniComponents" />
+    <Type Value="RunTimeOnly" />
+    <AutoUpdate Value="Manually" />
+    <Description Value="Luni visual component layer (TLuniForm, TLuniButton, …) — runtime, zero LCL in applications." />
+    <License Value="MIT OR Apache-2.0" />
     <CompilerOptions>
-      <Version Value="11"/>
+      <Version Value="11" />
       <SearchPaths>
-        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
+        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
       <Parsing>
         <SyntaxOptions>
-          <SyntaxMode Value="objfpc"/>
-          <UseAnsiStrings Value="True"/>
+          <SyntaxMode Value="objfpc" />
+          <UseAnsiStrings Value="True" />
         </SyntaxOptions>
       </Parsing>
     </CompilerOptions>
     <Files>
       <Item1>
-        <Filename Value="luni_component_base.pas"/>
-        <UnitName Value="luni_component_base"/>
-      </Item1>
-      <Item2>
-        <Filename Value="luni_form.pas"/>
-        <UnitName Value="luni_form"/>
+        <Filename Value="luni_components.pas" />
+        <UnitName Value="luni_components" />
+      </Item1><Item2>
+        <Filename Value="luni_component_base.pas" />
+        <UnitName Value="luni_component_base" />
       </Item2>
       <Item3>
-        <Filename Value="luni_panel.pas"/>
-        <UnitName Value="luni_panel"/>
+        <Filename Value="luni_form.pas" />
+        <UnitName Value="luni_form" />
       </Item3>
       <Item4>
-        <Filename Value="luni_button.pas"/>
-        <UnitName Value="luni_button"/>
+        <Filename Value="luni_panel.pas" />
+        <UnitName Value="luni_panel" />
       </Item4>
       <Item5>
-        <Filename Value="luni_label.pas"/>
-        <UnitName Value="luni_label"/>
+        <Filename Value="luni_button.pas" />
+        <UnitName Value="luni_button" />
       </Item5>
       <Item6>
-        <Filename Value="luni_edit.pas"/>
-        <UnitName Value="luni_edit"/>
+        <Filename Value="luni_label.pas" />
+        <UnitName Value="luni_label" />
       </Item6>
       <Item7>
-        <Filename Value="luni_fm_stream.pas"/>
-        <UnitName Value="luni_fm_stream"/>
+        <Filename Value="luni_edit_control.pas" />
+        <UnitName Value="luni_edit_control" />
       </Item7>
       <Item8>
-        <Filename Value="luni_form_runtime.pas"/>
-        <UnitName Value="luni_form_runtime"/>
+        <Filename Value="luni_fm_stream.pas" />
+        <UnitName Value="luni_fm_stream" />
       </Item8>
+      <Item9>
+        <Filename Value="luni_form_runtime.pas" />
+        <UnitName Value="luni_form_runtime" />
+      </Item9>
     </Files>
     <RequiredPkgs>
       <Item1>
-        <PackageName Value="Luni"/>
+        <PackageName Value="Lunilib" />
       </Item1>
     </RequiredPkgs>
     <UsageOptions>
-      <UnitPath Value="$(PkgOutDir)"/>
+      <UnitPath Value="$(PkgOutDir)" />
     </UsageOptions>
   </Package>
 </CONFIG>

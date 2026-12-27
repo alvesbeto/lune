@@ -7,7 +7,7 @@ unit luni_fm_stream;
 interface
 
 uses
-  Classes, SysUtils, luni_component_base, luni_form, luni_panel, luni_button, luni_label, luni_edit;
+  Classes, SysUtils, luni_component_base, luni_form, luni_panel, luni_button, luni_label, luni_edit_control;
 
 function LoadLunefmFromStream(AOwner: TComponent; S: TStream): TLuniForm;
 function LoadLunefmFile(AOwner: TComponent; const Path: string): TLuniForm;

@@ -61,7 +61,7 @@ begin
 
   LazPath := FindOnPath('lazbuild');
   if LazPath <> '' then WriteLn('[ok] lazbuild: ', LazPath)
-  else WriteLn('[info] lazbuild not installed (pure fpc build.sh + luni.lpk ready)');
+  else WriteLn('[info] lazbuild not installed (pure fpc build.sh + lunilib.lpk ready)');
 
   PaPath := FindOnPath('pascal-anything');
   if PaPath <> '' then WriteLn('[ok] pascal-anything: ', PaPath)
@@ -258,11 +258,11 @@ function CmdCheck: Integer;
 var
   Ok: Boolean;
 begin
-  Ok := FileExists('build.sh') or FileExists('luni.lpk');
+  Ok := FileExists('build.sh') or FileExists('lunilib.lpk');
   if Ok then
-    WriteLn('[ok] project structure valid (build.sh / luni.lpk present)')
+    WriteLn('[ok] project structure valid (build.sh / lunilib.lpk present)')
   else
-    WriteLn('[warn] no build.sh or luni.lpk in current directory');
+    WriteLn('[warn] no build.sh or lunilib.lpk in current directory');
   Result := CmdDoctor;
 end;
 

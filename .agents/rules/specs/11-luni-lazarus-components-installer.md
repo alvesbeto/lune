@@ -11,7 +11,7 @@ Transformar o Luni em **alternativa ao LCL** dentro do ecossistema Lazarus (comp
 
 | Camada | Pasta / artefato | LCL no .exe? |
 | --- | --- | --- |
-| Motor Rune | `src/`, `luni.lpk` | Não |
+| Motor Rune | `src/`, `lunilib.lpk` | Não |
 | Componentes runtime | `packages/luni_components/` | Não |
 | Design-time IDE | `packages/luni_design/` | Não (só no `lazarus` IDE) |
 | Ponte legada | `packages/luni_lcl/` | Sim (apenas apps híbridos legados) |
@@ -93,7 +93,7 @@ Wizard exposto via `IDEFPDocNode` / pacote `luni_ide_package` (fase P2).
 
 ## Compilação e executável “limpo”
 
-- App Luni: `-Fu` para `luni.lpk` + `luni_components`; **sem** `-dLCL`.
+- App Luni: `-Fu` para `lunilib.lpk` + `luni_components`; **sem** `-dLCL`.
 - Link final: apenas RTL/FCL + backends nativos (`platform/`, `gpu/`).
 - Sem units órfãs: `luni_embedded_manifest.pas` lista units permitidas no link (fase P3).
 - Release: `-O2`, strip símbolos debug fora de builds dev (documentado no README do template).
@@ -112,7 +112,7 @@ Fluxo:
 
 1. Listar instalações encontradas; usuário escolhe uma.
 2. Verificar versão mínima Lazarus/FPC (documentada no instalador).
-3. `lazbuild luni.lpk`, `luni_components.lpk`, `luni_design.lpk` para o target CPU/OS.
+3. `lazbuild lunilib.lpk`, `luni_components.lpk`, `luni_design.lpk` para o target CPU/OS.
 4. Copiar templates IDE e registrar em `idemacro` / `packagefiles.xml` conforme API Lazarus.
 5. **Rebuild do Lazarus** (`make bigide` ou equivalente) com confirmação do usuário (como TMS/MSE installers).
 6. Log em arquivo e resumo na tela.

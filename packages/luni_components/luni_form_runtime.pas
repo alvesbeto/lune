@@ -9,7 +9,7 @@ interface
 
 uses
   Classes, SysUtils, luni, luni_component_base, luni_form, luni_panel, luni_button, luni_label,
-  luni_edit;
+  luni_edit_control;
 
 procedure RunLuniForm(AForm: TLuniForm);
 

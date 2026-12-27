@@ -6,7 +6,7 @@ Instruções canônicas de governança, SDD (Spec-Driven Development) e portabil
 
 **Luni** é framework nativo (GPU/software), oferecido no Lazarus como **Luni Application** (formulários `.lunefm`), em paralelo ao template **LCL Application**.
 
-- **Motor (`src/`, `luni.lpk`)**: sem LCL no executável.
+- **Motor (`src/`, `lunilib.lpk`)**: sem LCL no executável. **Nunca** crie `luni.pas` na raiz (ver `docs/lazarus-packages.md`). **Nunca** crie `luni.pas` na raiz do repo (conflito Lazarus); ver `docs/lazarus-packages.md`.
 - **Componentes (`packages/luni_components`, paleta `packages/luni_design`)**: propriedades/eventos alinhados ao LCL quando possível; ver `docs/lcl-luni-property-parity.md` e Spec 11.
 - **PROIBIDO** `.lfm` em projetos Luni; **permitido** LCL só em design-time/instalador, nunca no link final do app Luni.
 

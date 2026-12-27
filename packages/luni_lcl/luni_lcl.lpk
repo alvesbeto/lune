@@ -1,42 +1,42 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <CONFIG>
   <Package Version="5">
-    <Name Value="LuniLCL"/>
-    <Type Value="RunAndDesignTime"/>
-    <Author Value="Luni Contributors"/>
-    <Description Value="Optional Lazarus LCL host bridge for embedding TLuniRuntime inside LCL Forms (keeps Luni src/ zero-LCL)."/>
-    <License Value="MIT OR Apache-2.0"/>
+    <Name Value="LuniLCL" />
+    <Type Value="RunAndDesignTime" />
+    <Author Value="Luni Contributors" />
+    <Description Value="Optional Lazarus LCL host bridge for embedding TLuniRuntime inside LCL Forms (keeps Luni src/ zero-LCL)." />
+    <License Value="MIT OR Apache-2.0" />
     <CompilerOptions>
-      <Version Value="11"/>
+      <Version Value="11" />
       <SearchPaths>
-        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
+        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
       <Parsing>
         <SyntaxOptions>
-          <SyntaxMode Value="objfpc"/>
-          <UseAnsiStrings Value="True"/>
+          <SyntaxMode Value="objfpc" />
+          <UseAnsiStrings Value="True" />
         </SyntaxOptions>
       </Parsing>
     </CompilerOptions>
     <Files>
       <Item1>
-        <Filename Value="luni_lcl_host.pas"/>
-        <UnitName Value="luni_lcl_host"/>
+        <Filename Value="luni_lcl_host.pas" />
+        <UnitName Value="luni_lcl_host" />
       </Item1>
     </Files>
     <RequiredPkgs>
       <Item1>
-        <PackageName Value="Luni"/>
+        <PackageName Value="Lunilib" />
       </Item1>
       <Item2>
-        <PackageName Value="LCL"/>
+        <PackageName Value="LCL" />
       </Item2>
     </RequiredPkgs>
     <UsageOptions>
-      <UnitPath Value="$(PkgOutDir)"/>
+      <UnitPath Value="$(PkgOutDir)" />
     </UsageOptions>
     <PublishOptions>
-      <Version Value="2"/>
+      <Version Value="2" />
     </PublishOptions>
   </Package>
 </CONFIG>

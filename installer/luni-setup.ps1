@@ -20,7 +20,7 @@ if (-not $LazarusDir) { throw "Set -LazarusDir or LAZARUS_DIR to your Lazarus fo
 $Lazbuild = Join-Path $LazarusDir "lazbuild.exe"
 if (-not (Test-Path $Lazbuild)) { throw "lazbuild not found: $Lazbuild" }
 
-& $Lazbuild --lazarusdir=$LazarusDir (Join-Path $Root "luni.lpk")
+& $Lazbuild --lazarusdir=$LazarusDir (Join-Path $Root "lunilib.lpk")
 & $Lazbuild --lazarusdir=$LazarusDir (Join-Path $Root "packages\luni_components\luni_components.lpk")
 & $Lazbuild --lazarusdir=$LazarusDir (Join-Path $Root "packages\luni_design\luni_design.lpk")
 

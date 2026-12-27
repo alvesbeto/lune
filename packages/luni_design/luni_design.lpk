@@ -1,44 +1,54 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <CONFIG>
   <Package Version="5">
-    <Name Value="LuniDesign"/>
-    <Type Value="DesignTimeOnly"/>
-    <Description Value="Lazarus design-time registration and palette for Luni components (IDE only)."/>
-    <License Value="MIT OR Apache-2.0"/>
+    <Name Value="LuniDesign" />
+    <Type Value="DesignTimeOnly" />
+    <AutoUpdate Value="Manually" />
+    <Description Value="Lazarus design-time registration and palette for Luni components (IDE only)." />
+    <License Value="MIT OR Apache-2.0" />
+    <CompilerOptions>
+      <Version Value="11" />
+      <SearchPaths>
+        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
+      </SearchPaths>
+    </CompilerOptions>
     <Files>
       <Item1>
-        <Filename Value="luni_design_reg.pas"/>
-        <UnitName Value="luni_design_reg"/>
-      </Item1>
-      <Item2>
-        <Filename Value="luni_control_editor.pas"/>
-        <UnitName Value="luni_control_editor"/>
+        <Filename Value="luni_design.pas" />
+        <UnitName Value="luni_design" />
+      </Item1><Item2>
+        <Filename Value="luni_design_reg.pas" />
+        <UnitName Value="luni_design_reg" />
       </Item2>
       <Item3>
-        <Filename Value="luni_design_canvas.pas"/>
-        <UnitName Value="luni_design_canvas"/>
+        <Filename Value="luni_control_editor.pas" />
+        <UnitName Value="luni_control_editor" />
       </Item3>
       <Item4>
-        <Filename Value="luni_ide_wizard.pas"/>
-        <UnitName Value="luni_ide_wizard"/>
+        <Filename Value="luni_design_canvas.pas" />
+        <UnitName Value="luni_design_canvas" />
       </Item4>
+      <Item5>
+        <Filename Value="luni_ide_wizard.pas" />
+        <UnitName Value="luni_ide_wizard" />
+      </Item5>
     </Files>
     <RequiredPkgs>
       <Item1>
-        <PackageName Value="LuniComponents"/>
+        <PackageName Value="LuniComponents" />
       </Item1>
       <Item2>
-        <PackageName Value="LCL"/>
+        <PackageName Value="LCL" />
       </Item2>
       <Item3>
-        <PackageName Value="IDEIntf"/>
+        <PackageName Value="IDEIntf" />
       </Item3>
       <Item4>
-        <PackageName Value="LazarusIDEIntf"/>
+        <PackageName Value="LazarusIDEIntf" />
       </Item4>
     </RequiredPkgs>
     <UsageOptions>
-      <UnitPath Value="$(PkgOutDir)"/>
+      <UnitPath Value="$(PkgOutDir)" />
     </UsageOptions>
   </Package>
 </CONFIG>

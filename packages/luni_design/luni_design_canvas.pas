@@ -8,7 +8,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, Dialogs, ComponentEditors,
-  luni_component_base, luni_form, luni_panel, luni_button, luni_label, luni_edit,
+  luni_component_base, luni_form, luni_panel, luni_button, luni_label, luni_edit_control,
   luni_fm_stream;
 
 procedure ShowLuniDesignCanvas(AForm: TLuniForm; ADesigner: TComponentDesigner);

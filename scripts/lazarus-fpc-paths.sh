@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Shared -Fu paths for the Luni framework (matches build.sh / lunilib.lpk).
+LUNI_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LUNI_FPC_UNIT_PATHS=(
+  -Fu"$LUNI_REPO_ROOT"
+  -Fu"$LUNI_REPO_ROOT/src"
+  -Fu"$LUNI_REPO_ROOT/src/core"
+  -Fu"$LUNI_REPO_ROOT/src/motion"
+  -Fu"$LUNI_REPO_ROOT/src/taffy"
+  -Fu"$LUNI_REPO_ROOT/src/image"
+  -Fu"$LUNI_REPO_ROOT/src/text"
+  -Fu"$LUNI_REPO_ROOT/src/edit"
+  -Fu"$LUNI_REPO_ROOT/src/render"
+  -Fu"$LUNI_REPO_ROOT/src/gpu"
+  -Fu"$LUNI_REPO_ROOT/src/platform"
+  -Fu"$LUNI_REPO_ROOT/src/runtime"
+  -Fu"$LUNI_REPO_ROOT/src/kit"
+  -Fu"$LUNI_REPO_ROOT/src/tooling"
+  -Fu"$LUNI_REPO_ROOT/src/highlights"
+  -Fu"$LUNI_REPO_ROOT/src/spell"
+  -Fu"$LUNI_REPO_ROOT/src/i18n"
+  -Fu"$LUNI_REPO_ROOT/src/fx"
+  -Fu"$LUNI_REPO_ROOT/src/mermaid"
+  -Fu"$LUNI_REPO_ROOT/src/notify"
+  -Fu"$LUNI_REPO_ROOT/src/perf"
+  -Fu"$LUNI_REPO_ROOT/src/media"
+  -Fu"$LUNI_REPO_ROOT/src/knobs"
+)

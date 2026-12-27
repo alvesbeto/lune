@@ -1,6 +1,6 @@
 # Luni Lazarus installer
 
-Installs `luni.lpk`, `LuniComponents`, and `LuniDesign` into a chosen Lazarus IDE tree. May trigger a **Lazarus rebuild** (same expectation as other third-party component suites).
+Installs `lunilib.lpk`, `LuniComponents`, and `LuniDesign` into a chosen Lazarus IDE tree. May trigger a **Lazarus rebuild** (same expectation as other third-party component suites).
 
 ## Detect installations
 
@@ -21,7 +21,7 @@ chmod +x luni-setup detect_lazarus.sh
 ./luni-setup
 ```
 
-The script runs `lazbuild` on `luni.lpk`, `luni_components.lpk`, and `luni_design.lpk`, copies the **Luni Application** template into `~/.lazarus/project_templates/`, and prompts before IDE rebuild.
+The script runs `lazbuild` on `lunilib.lpk`, `luni_components.lpk`, and `luni_design.lpk`, copies the **Luni Application** template into `~/.lazarus/project_templates/`, and prompts before IDE rebuild.
 
 Windows: `.\luni-setup.ps1 -LazarusDir 'C:\lazarus'`
 
@@ -29,7 +29,7 @@ Windows: `.\luni-setup.ps1 -LazarusDir 'C:\lazarus'`
 
 ```bash
 export LAZARUS_DIR=/path/to/lazarus
-"$LAZARUS_DIR/lazbuild" luni.lpk
+"$LAZARUS_DIR/lazbuild" lunilib.lpk
 "$LAZARUS_DIR/lazbuild" packages/luni_components/luni_components.lpk
 "$LAZARUS_DIR/lazbuild" packages/luni_design/luni_design.lpk
 # Package → Open package file → LuniDesign → Install → Rebuild IDE

@@ -10,7 +10,7 @@ implementation
 
 uses
   Classes, SysUtils, LazarusPackageIntf, luni_component_base, luni_form, luni_panel,
-  luni_button, luni_label, luni_edit, luni_control_editor, luni_ide_wizard;
+  luni_button, luni_label, luni_edit_control, luni_control_editor, luni_ide_wizard;
 
 procedure Register;
 begin
