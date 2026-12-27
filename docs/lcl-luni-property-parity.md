@@ -8,10 +8,10 @@ Legend: ✓ implemented | ○ planned | — not applicable | ≠ different name/
 
 | LCL (TForm) | Luni | Status | Note |
 | --- | --- | --- | --- |
-| Caption | Caption | ○ | |
-| Width / Height | Width / Height | ○ | layout root |
-| OnShow | OnShow | ○ | |
-| OnClose | OnClose | ○ | |
+| Caption | Caption | ✓ | via `RunLuniForm` window title |
+| Width / Height | Width / Height | ✓ | `RunLuniForm` viewport |
+| OnShow | OnShow | ✓ | before `LuniRun` |
+| OnClose | OnClose | ✓ | after `LuniRun` |
 | OnResize | OnResize | ○ | |
 | Position | LayoutKind + constraints | ≠ | flex-first |
 | Color | BackgroundColor | ○ | OKLCH token |
