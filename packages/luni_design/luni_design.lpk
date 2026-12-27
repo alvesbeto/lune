@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LuniDesign"/>
+    <Type Value="DesignTimeOnly"/>
+    <Description Value="Lazarus design-time registration and palette for Luni components (IDE only)."/>
+    <License Value="MIT OR Apache-2.0"/>
+    <Files>
+      <Item1>
+        <Filename Value="luni_design_reg.pas"/>
+        <UnitName Value="luni_design_reg"/>
+        <ResourceBaseClass Value=""/>
+      </Item1>
+    </Files>
+    <RequiredPkgs>
+      <Item1>
+        <PackageName Value="LuniComponents"/>
+      </Item1>
+      <Item2>
+        <PackageName Value="IDEIntf"/>
+      </Item2>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)"/>
+    </UsageOptions>
+  </Package>
+</CONFIG>

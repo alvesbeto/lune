@@ -10,7 +10,7 @@ alwaysApply: true
 - **Inspiração secundária (CPU UI)**: `https://github.com/DEEIX-AI/cpui` — reaproveitar padrões que não dupliquem o port Rune; ver `docs/upstream-deeix-cpui.json`
 - **Sync agendado (OpenBot)**: rotina `lune-upstream-sync` (10:30 e 18:30 America/Sao_Paulo); runbook `docs/upstream-sync-playbook.md` (**Pascal-first** obrigatório); trackers em `docs/upstream-*.json`
 - **Ferramenta de migração**: `pascal-anything` (`https://github.com/alvesbeto/pascal-anything`)
-- **Stack alvo**: Free Pascal `3.2.2+` (`fpc`, `{$mode objfpc}{$H+}`), RTL/FCL, bindings diretos de plataforma (X11/Wayland/Win32/Cocoa, OpenGL/Vulkan, FreeType/Fontconfig) e renderizador CPU de referência (`luni_ref`). **Sem Lazarus LCL.**
+- **Stack alvo**: Free Pascal `3.2.2+` (`fpc`, `{$mode objfpc}{$H+}`), RTL/FCL, bindings diretos de plataforma (X11/Wayland/Win32/Cocoa, OpenGL/Vulkan, FreeType/Fontconfig) e renderizador CPU de referência (`luni_ref`). Apps **Luni** sem LCL no `.exe`; **IDE** usa pacotes `luni_components` / `luni_design` (ADR-0006).
 
 ## Estrutura de Diretórios
 
@@ -22,6 +22,13 @@ luni/
 │   ├── upstream-sync-playbook.md
 │   ├── upstream-anomalyco-rune.json
 │   └── upstream-deeix-cpui.json
+├── docs/lcl-luni-property-parity.md
+├── installer/                   # detect_lazarus + setup (multi-OS)
+├── packages/
+│   ├── luni_components/       # TLuni* runtime components
+│   ├── luni_design/             # paleta IDE (design-time)
+│   ├── luni_lcl/                # ponte legada LCL (evitar em projetos novos)
+│   └── ide/project_templates/   # Luni Application vs LCL
 ├── PLAN.md                      # Plano completo gerado por pascal-anything analyze --whole-app
 ├── build.sh                     # Compila framework, testes e exemplos via fpc
 ├── .agents/

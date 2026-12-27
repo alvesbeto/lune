@@ -2,11 +2,13 @@
 
 Instruções canônicas de governança, SDD (Spec-Driven Development) e portabilidade para o projeto **Luni** — port integral em Free Pascal do framework gráfico nativo **Rune** (`https://github.com/anomalyco/rune`), utilizando `pascal-anything` (`https://github.com/alvesbeto/pascal-anything`).
 
-## Regra Fundamental de UI (Zero LCL)
+## UI: alternativa ao LCL (ADR-0006)
 
-**Luni É uma nova interface gráfica nativa (GPU/Software-rendered), não uma aplicação Lazarus LCL.**
-- **PROIBIDO** depender de `LCL`, `Forms`, `Controls`, `StdCtrls`, `ExtCtrls`, `ComCtrls`, `Menus`, `Dialogs`, `.lfm` ou `lazbuild` para os módulos do framework.
-- Use exclusivamente Free Pascal (`{$mode objfpc}{$H+}`), RTL/FCL (`Classes`, `SysUtils`, `Math`, `Generics.Collections`, `fpjson`, `jsonparser`, `SyncObjs`) e backends nativos diretos (X11/Wayland/Win32/Cocoa, OpenGL/Vulkan, FreeType/Fontconfig, + renderizador de referência em CPU `luni_ref` para modo headless).
+**Luni** é framework nativo (GPU/software), oferecido no Lazarus como **Luni Application** (formulários `.lunefm`), em paralelo ao template **LCL Application**.
+
+- **Motor (`src/`, `luni.lpk`)**: sem LCL no executável.
+- **Componentes (`packages/luni_components`, paleta `packages/luni_design`)**: propriedades/eventos alinhados ao LCL quando possível; ver `docs/lcl-luni-property-parity.md` e Spec 11.
+- **PROIBIDO** `.lfm` em projetos Luni; **permitido** LCL só em design-time/instalador, nunca no link final do app Luni.
 
 ## Fonte Canônica Única (`.agents/`)
 
@@ -15,7 +17,7 @@ Instruções canônicas de governança, SDD (Spec-Driven Development) e portabil
 3. `.agents/rules/workflow.md` — protocolo SDD (`design-first`, context anchoring, feedback flywheel).
 4. `.agents/rules/pascal/arquitetura.md` — arquitetura Pascal pura (sem LCL) e integração com `pascal-anything`.
 5. `.agents/rules/adrs/` — Architecture Decision Records (`ADR-NNNN-*.mdc`).
-6. `.agents/rules/specs/` — Especificações de subsistemas e matriz de paridade (`00-*.md` a `09-*.md`).
+6. `.agents/rules/specs/` — Especificações de subsistemas (`00-*.md` a `11-*.md`) e matriz de paridade `09`.
 7. `pascal/RULES.md` e `PLAN.md` — regras e plano de migração gerenciados pelo `pascal-anything`.
 
 ## Loop de Portabilidade (`pascal-anything`)

@@ -19,9 +19,17 @@ alwaysApply: true
 5. **Context Anchoring**:
    - Atualizar a spec do subsistema em `.agents/rules/specs/`, a matriz `09-parity-matrix-and-pascal-anything-gates.md` e registrar novos ADRs em `.agents/rules/adrs/` sempre que houver decisão arquitetural.
 
+## Sincronização Lazarus (componentes / instalador)
+
+Ao alterar qualquer componente em `packages/luni_components`, registro, `.lunefm`, template de projeto ou `installer/`:
+
+1. Aplicar checklist da **Spec 11** (§ Sincronização SDD).
+2. Atualizar `docs/lcl-luni-property-parity.md` na mesma entrega.
+3. `lazbuild` dos `.lpk` afetados quando `lazbuild` estiver no PATH.
+
 ## Critérios de Aceite
 
-- Compilação limpa com `fpc` (`0` erros, sem dependência de LCL).
+- Compilação limpa com `fpc` (`0` erros, sem dependência de LCL no **app Luni**).
 - `pascal-anything gate` em `GATE PASS` para todas as pontes alteradas.
 - Execução headless (`--tree` e `--snap`) verificada após mudanças de runtime/render/examples.
 - Nenhuma divergência silenciosa: diferenças intencionais documentadas em `known-diffs.jsonl`.

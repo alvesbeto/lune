@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LuniComponents"/>
+    <Type Value="RunTimeOnly"/>
+    <Description Value="Luni visual component layer (TLuniForm, TLuniButton, …) — runtime, zero LCL in applications."/>
+    <License Value="MIT OR Apache-2.0"/>
+    <CompilerOptions>
+      <Version Value="11"/>
+      <SearchPaths>
+        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
+      </SearchPaths>
+      <Parsing>
+        <SyntaxOptions>
+          <SyntaxMode Value="objfpc"/>
+          <UseAnsiStrings Value="True"/>
+        </SyntaxOptions>
+      </Parsing>
+    </CompilerOptions>
+    <Files>
+      <Item1>
+        <Filename Value="luni_component_base.pas"/>
+        <UnitName Value="luni_component_base"/>
+      </Item1>
+      <Item2>
+        <Filename Value="luni_form.pas"/>
+        <UnitName Value="luni_form"/>
+      </Item2>
+      <Item3>
+        <Filename Value="luni_panel.pas"/>
+        <UnitName Value="luni_panel"/>
+      </Item3>
+      <Item4>
+        <Filename Value="luni_button.pas"/>
+        <UnitName Value="luni_button"/>
+      </Item4>
+    </Files>
+    <RequiredPkgs>
+      <Item1>
+        <PackageName Value="Luni"/>
+      </Item1>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)"/>
+    </UsageOptions>
+  </Package>
+</CONFIG>

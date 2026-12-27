@@ -2,6 +2,11 @@
 
 All notable changes and parity milestones for **Luni** (Free Pascal UI framework ported from [`anomalyco/rune`](https://github.com/anomalyco/rune) using [`pascal-anything`](https://github.com/alvesbeto/pascal-anything)) are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Luni as LCL alternative (ADR-0006, Spec 11)**: `.lunefm` forms, `packages/luni_components` (`TLuniForm`, `TLuniPanel`, `TLuniButton`), `packages/luni_design` palette registration, `installer/detect_lazarus.sh`, Luni Application project template, `docs/lcl-luni-property-parity.md`, SDD sync checklist in `workflow.md`.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added

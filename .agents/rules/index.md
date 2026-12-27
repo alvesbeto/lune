@@ -14,7 +14,7 @@ Este repositório implementa o **Luni**, um framework nativo de interface gráfi
 | 1. Governança base | `AGENTS.md`, `index.md`, `projeto.md`, `workflow.md` | Sempre |
 | 2. Arquitetura Pascal | `pascal/arquitetura.md` + `../../pascal/RULES.md` | Sempre que alterar `src/` ou `pascal/` |
 | 3. ADRs | `adrs/README.md` e `adrs/ADR-*.mdc` | Antes de decisões estruturais ou mudanças de backend/pipeline |
-| 4. Specs SDD | `specs/00-*.md` … `specs/10-*.md` | Antes de portar ou estender qualquer subsistema |
+| 4. Specs SDD | `specs/00-*.md` … `specs/11-*.md` | Antes de portar ou estender qualquer subsistema |
 
 ## Roteamento por tarefa
 
@@ -30,10 +30,11 @@ Este repositório implementa o **Luni**, um framework nativo de interface gráfi
 | Trabalhar em `luni` (`TEl`, `TLuniRuntime`, commit/paint, input) | `specs/06-luni-runtime-el-tree-commit-paint.md` |
 | Trabalhar em janela nativa (X11/Wayland/Win32/Cocoa) e headless tooling | `specs/07-luni-window-platform-and-headless-tooling.md` |
 | Trabalhar em `luni_edit`, `luni_kit`, `luni_fx`, `luni_cli` | `specs/08-luni-edit-kit-fx-and-cli.md` |
+| Componentes Lazarus, `.lunefm`, instalador, Luni vs LCL no novo projeto | `adrs/ADR-0006-*.mdc` → `specs/11-luni-lazarus-components-installer.md` |
 
 ## Leis Inegociáveis
 
-1. **Zero LCL**: Luni é um novo framework de UI próprio. É proibido usar componentes visuais Lazarus LCL (`Forms`, `Controls`, `StdCtrls`, `ExtCtrls`, `Menus`, `.lfm`, `lazbuild` com LCL).
+1. **Zero LCL no executável Luni**: O motor (`src/`, apps **Luni Application**) não linka LCL. Pacotes **design-time** (`packages/luni_design`) e o instalador podem usar LCL/IDEIntf só no IDE. Formulários Luni usam **`.lunefm`**, não `.lfm`. Ver ADR-0006.
 2. **Free Pascal Canônico**: Todas as units usam `{$mode objfpc}{$H+}` (ou `{$mode delphi}` somente se justificado por generic constraints), sem dependências externas desnecessárias além de RTL/FCL e bindings diretos de SO/GPU/Fonte.
 3. **Headless-First**: Toda aplicação Luni pode rodar sem janela (`--snap`, `--tree`, `--script`, `--trace`) usando o mesmo `TLuniRuntime` e o renderizador determinístico (`luni_ref` em CPU ou backend GPU offscreen).
 4. **Fidelidade ao Upstream (`anomalyco/rune`)**: O repositório de referência em `/home/beto/Documentos/dev/Repositorios/rune` é a fonte da verdade comportamental. Divergências intencionais vão para `known-diffs.jsonl` + ADR.

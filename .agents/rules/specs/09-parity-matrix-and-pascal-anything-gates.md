@@ -79,7 +79,7 @@ alwaysApply: false
 |---:|---|---|
 | Workspace crates | 26 | 1 unified `src/` framework (`FCL`-only) |
 | Pascal files in `src/` | — | **61** units/programs (~**26k** LOC) + `luni_gpu_vk_spv.inc` |
-| Lazarus packages | — | `luni.lpk` (pure `FCL`) + `packages/luni_lcl/luni_lcl.lpk` (optional LCL surface) |
+| Lazarus packages | — | `luni.lpk` (FCL) + `packages/luni_components` + `packages/luni_design` (Spec 11); `packages/luni_lcl` legado |
 | `pascal-anything` `GATE PASS` bridges | — | **54** (all enabled; `pascal-anything log .`) |
 | Replay cases in `cases.jsonl` | ~10k+ `#[test]` em crates | **900** differential cases (**54 gates**) |
 | End-to-end test suite | upstream Cargo tests | `tests/test_luni.lpr` (**118** grupos `[PASS]`) |

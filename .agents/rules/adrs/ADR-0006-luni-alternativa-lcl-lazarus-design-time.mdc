@@ -1,0 +1,48 @@
+---
+description: Luni como alternativa ao LCL no Lazarus — componentes visuais, formulários .lunefm, instalador multi-plataforma; runtime do app permanece sem LCL.
+status: accepted
+date: 2026-12-27
+supersedes: partial (não revoga ADR-0001 no motor `src/`)
+---
+
+# ADR-0006: Luni como alternativa ao LCL (estilo FMX no Delphi)
+
+## Contexto
+
+O usuário definiu que o **Luni** deve ser escolhível na criação de projeto no Lazarus, da mesma forma que no Delphi se escolhe **VCL Forms** ou **FMX**, oferecendo **formulários Luni** com paletas de componentes, propriedades e eventos alinhados ao máximo com o LCL, aplicações **responsivas** e alvo **multiplataforma** (desktop Windows/Linux/macOS e, em fases posteriores, Android e iOS).
+
+O repositório já possui `luni.lpk` (runtime puro FCL) e `packages/luni_lcl/` (ponte opcional que embute `TLuniRuntime` num `TPanel` LCL). Isso **não** substitui um stack de design-time completo nem um instalador de componentes.
+
+## Decisão
+
+1. **Duas camadas**:
+   - **Motor (`src/`, `luni.lpk`)**: permanece **zero LCL** (ADR-0001). Binário final da aplicação Luni **não** linka LCL.
+   - **Design-time e componentes (`packages/luni_components`, `packages/luni_design`, `packages/ide`)**: podem usar **LCL + IDEIntf** apenas no IDE e no instalador, como fazem pacotes de terceiros que rebuildam o Lazarus.
+
+2. **Formulário canônico**: arquivos **`.lunefm`** (Luni Form), análogos ao `.lfm` do LCL e ao `.fmx` do FMX, serializando árvore `TLuni*` + não-visuais + datamodules.
+
+3. **Assistente de projeto**: templates **Luni Application** vs **LCL Application**; o primeiro gera `.lpr` + `.lunefm`, sem `.lfm` de formulário LCL.
+
+4. **Paleta**: categorias documentadas na Spec 11; todo componente visual **arrastável e redimensionável** no designer; todo componente expõe **propriedades e eventos** (matriz de paridade LCL em fases).
+
+5. **Instalador** (`installer/`): detecta **múltiplas instalações** do Lazarus (Windows/Linux/macOS), permite escolher alvo, compila pacotes, **rebuild do IDE** quando necessário.
+
+6. **`packages/luni_lcl`**: mantido como ponte legada; novos projetos preferem **Luni Application** puro. Migração documentada na Spec 11.
+
+7. **Responsividade e mobile**: contrato de layout via `luni_taffy` (Flexbox/Grid); targets Android/iOS entram como **fase M** na Spec 11 (inspirado em FMX), sem prometer paridade no MVP desktop.
+
+## Consequências
+
+- Agentes e humanos **devem** ler Spec 11 antes de alterar componentes, propriedades, eventos, `.lunefm`, pacotes `.lpk` ou instalador.
+- Qualquer mudança em componente dispara checklist SDD (workflow.md § Sincronização Lazarus).
+- CI continua validando `src/` com `build.sh`; acrescentar job `lazbuild` dos pacotes Luni quando `lazbuild` estiver disponível no runner.
+
+## Validação
+
+- Spec `11-luni-lazarus-components-installer.md` aprovada e linkada em `index.md`.
+- Existem skeletons `packages/luni_components/`, `packages/luni_design/`, `installer/`, `packages/ide/project_templates/`.
+
+## Arquivos relacionados
+
+- `.agents/rules/specs/11-luni-lazarus-components-installer.md`
+- `packages/luni_components/`, `packages/luni_design/`, `installer/`, `packages/ide/`
