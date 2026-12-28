@@ -3,17 +3,18 @@
   "role": "secondary-cpu-ui-inspiration",
   "pascalFirst": "Borrowed ideas must be implemented in src/luni_*.pas only; cpui Rust is never vendored.",
   "notes": "cpui is a Rust CPU-rendered native desktop UI stack. Luni already ports Rune; borrow from cpui only non-duplicative ideas: widget ergonomics, input/affix patterns, layout shortcuts, docs/tests culture, and API shapes that map cleanly to Object Pascal—never fork a second renderer or duplicate rune-kit/rune-core semantics under new names.",
-  "lastSeenSha": "c0818e718e5afd9830dfff733fb4935adbedcb6e",
-  "lastSeenMessage": "feat: wrap inputs between any characters and draw finer font weights (#687)",
-  "lastSeenAt": "2026-12-27T21:35:00Z",
-  "lastCheckedAt": "2026-12-27T21:35:00Z",
-  "lastSyncNotes": "2026-12-27 18:30: +11 commits since 29cecee; SKIP/DEFER (Rune-first kit; cpui ergonomics only after parity). #656 widgets still deferred.",
+  "lastSeenSha": "8944efe91a4b83e30a1c631d2a8bcd059ea4195c",
+  "lastSeenMessage": "fix: stop multiline inputs from scrolling when their text fits (#698)",
+  "lastSeenAt": "2026-12-28T16:20:00Z",
+  "lastCheckedAt": "2026-12-28T16:20:00Z",
+  "lastSyncNotes": "2026-12-28 10:30: +3 since c0818e7 — SKIP/DEFER (frame damage/serde dates #695, pointer coalesce #697, multiline scroll #698; Rune-first kit/input).",
   "ported": [],
   "skip": [
     "Rust module tree copied verbatim without Pascal gate",
     "GPU-only paths when Luni policy is CPU ref + GL/VK backends per ADR-0005",
     "LCL or winit-only assumptions",
-    "2026-12-27 batch: platform pipes (#671), renderer layer (#670), dialog restyle (#686-687) — no Luni module yet or Rune covers semantics"
+    "2026-12-27 batch: platform pipes (#671), renderer layer (#670), dialog restyle (#686-687) — no Luni module yet or Rune covers semantics",
+    "2026-12-28: #695-#698 input/render ergonomics — defer until matching rune-kit/rune-runtime PORT lands"
   ],
   "defer": [
     {
@@ -25,6 +26,12 @@
       "toSha": "c0818e718e5afd9830dfff733fb4935adbedcb6e",
       "count": 11,
       "reason": "cpui #661-#687: title bar, popups, font weights, dialog layout — review after rune-kit F4 ports; do not duplicate luni_*."
+    },
+    {
+      "fromSha": "c0818e718e5afd9830dfff733fb4935adbedcb6e",
+      "toSha": "8944efe91a4b83e30a1c631d2a8bcd059ea4195c",
+      "count": 3,
+      "reason": "cpui #695-#698: damage reporting, form controls, pointer coalesce — adopt patterns only after Rune parity for equivalent kit/runtime APIs."
     }
   ]
 }
