@@ -5,11 +5,22 @@
   "role": "primary-behavioural-twin",
   "pascalFirst": "All PORT items must land in src/luni_*.pas after pascal-anything gate; upstream Rust is reference only.",
   "notes": "Luni is a full Free Pascal port of Rune (zero LCL). Every PORT must follow SDD in .agents/rules/, pascal-anything gates, and parity matrix specs/09. Prefer extending existing luni_* units over parallel APIs.",
-  "lastSeenSha": "30b96828954d5882cab73bfe4aecc83af979a3a8",
-  "lastSeenMessage": "fix(rune-runtime): offer spelling suggestions for keyboard field menu at caret (#13591)",
-  "lastSeenAt": "2026-12-30T00:20:00Z",
-  "lastCheckedAt": "2026-12-30T00:20:00Z",
-  "lastSyncNotes": "2026-12-29 18:30 (incl. missed 10:30 slot): +155 on origin/dev since 73ad977d (SKIP/DEFER: paint/scroll cache, runtime spelling menu, media/gpu fixes). No Pascal PORT.",
+  "lastSeenSha": "62f289c9937e2d771f27555d52579517a1354d0c",
+  "lastSeenMessage": "fix(macos): keep fallback window drag smooth during active rendering (#13665)",
+  "lastSeenAt": "2026-12-30T13:30:00Z",
+  "lastCheckedAt": "2026-12-30T13:30:00Z",
+  "lastSyncNotes": "2026-12-30 10:30: +38 on dev since 30b96828 (SKIP/DEFER: node-graph, auth/payments, rune-gpu/wgsl, iOS/Android/mobile edit, media WebM). Next PORT candidate: rune-core growth prepare_close/brake_rewrap (e27f5f24) into luni_core_growth_pace after gate refresh. No Pascal PORT this run.",
+  "nextPortSlice": {
+    "upstreamSha": "e27f5f246d0e9b3abef1654c5d5df222420030d9",
+    "crates": [
+      "crates/rune-core/src/growth/pace.rs"
+    ],
+    "luniUnits": [
+      "src/core/luni_core_growth_pace.pas",
+      "pascal/luni_core_growth_pace_pas"
+    ],
+    "reason": "Bounded spring collapse for closing growth rows; extends gated GrowTrack parity."
+  },
   "ported": [],
   "skip": [
     "Rust-only build/CI, npm/cargo publish, website and marketing assets unless mirrored in parity scripts",
@@ -41,6 +52,12 @@
       "toSha": "30b96828954d5882cab73bfe4aecc83af979a3a8",
       "count": 155,
       "reason": "Runtime keyboard spelling menu, spatial scroll text reveals, X11 wheel steps, media video refresh — classify per specs/09 before PORT."
+    },
+    {
+      "fromSha": "30b96828954d5882cab73bfe4aecc83af979a3a8",
+      "toSha": "62f289c9937e2d771f27555d52579517a1354d0c",
+      "count": 38,
+      "reason": "Growth row collapse/handoff (#13601-#13603), edit pristine fast-path (#13626), runtime menu press-drag (#13657), wheel picker/sheet kit fixes, node-graph zoom (#13592+), overlay raw handles, mobile Tx::pay/auth, GPU subgroup/multi-draw — PORT growth pace slice first; rest needs runtime/kit/gpu specs."
     }
   ]
 }

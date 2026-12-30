@@ -6,8 +6,8 @@
   "lastSeenSha": "1ae45c625a4f63c00e7c4814a406711393dda7bc",
   "lastSeenMessage": "Merge pull request #581 from DEEIX-AI/dev",
   "lastSeenAt": "2026-12-30T00:20:00Z",
-  "lastCheckedAt": "2026-12-30T00:20:00Z",
-  "lastSyncNotes": "2026-12-29 18:30: +11 since 8944efe (release 0.4.3, XIM compound text, text/GDI fixes) — SKIP/DEFER Rune-first.",
+  "lastCheckedAt": "2026-12-30T13:30:00Z",
+  "lastSyncNotes": "2026-12-30 10:30: main unchanged at 1ae45c6; cpui dev tip 11cb172 is unrelated fork layout — no new main commits. Rune-first.",
   "ported": [],
   "skip": [
     "Rust module tree copied verbatim without Pascal gate",
