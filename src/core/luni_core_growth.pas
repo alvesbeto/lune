@@ -65,6 +65,10 @@ function GrowMoving(const T: TGrowTrack): Boolean;
 procedure GrowTrackBeginStreaming(var T: TGrowTrack);
 procedure GrowTrackSetKind(var T: TGrowTrack; Streaming, Whole: Boolean);
 procedure GrowTrackRetarget(var T: TGrowTrack; NewTarget: Single);
+procedure GrowTrackResetPace(var T: TGrowTrack);
+function GrowTrackPrepareClose(var T: TGrowTrack; const FallbackSpring: TSpring; Hold: Boolean;
+  Above: Single): Single;
+procedure GrowTrackBrakeRewrap(var T: TGrowTrack; Dt: Single; const Spring: TSpring);
 procedure GrowTrackStepBy(var T: TGrowTrack; FrameDt: Single; const GrowSpring: TSpring;
   const Edge: TStreamEdge; CarryingTail: Boolean; RowSuperseded: Boolean = False);
 procedure GrowTrackStepSub(var T: TGrowTrack; const GrowSpring: TSpring; const Edge: TStreamEdge;
@@ -266,6 +270,89 @@ begin
   T.Span := Abs(NewTarget - T.H);
 end;
 
+procedure GrowTrackResetPace(var T: TGrowTrack);
+begin
+  T.Pace.Kind := pkRest;
+  T.Pace.Ended := 0.0;
+  T.Pace.Restart := 0.0;
+  T.Pace.Active := 0.0;
+  T.Pace.Superseded := False;
+  T.RawRate := 0.0;
+  T.Rate := 0.0;
+  T.A := 0.0;
+end;
+
+function GrowTrackPrepareClose(var T: TGrowTrack; const FallbackSpring: TSpring; Hold: Boolean;
+  Above: Single): Single;
+var
+  Cut: Single;
+begin
+  T.Streaming := False;
+  T.Whole := False;
+  GrowTrackResetPace(T);
+  if Hold then
+    T.V := 0.0
+  else if T.V > 0.0 then
+    T.V := 0.0;
+  Cut := 0.0;
+  if (not IsInfinite(Above)) and (not IsNaN(Above)) and (Above > 0.0) and (T.H > 0.0) then
+  begin
+    Cut := Above;
+    if Cut > T.H then Cut := T.H;
+    if Cut < 0.0 then Cut := 0.0;
+    T.H := T.H - Cut;
+    if T.H < 0.0 then T.H := 0.0;
+  end;
+  T.Target := T.H;
+  if Hold then
+  begin
+    T.Span := 0.0;
+    T.Age := 0.0;
+  end
+  else
+  begin
+    GrowTrackRetarget(T, 0.0);
+    if Cut > 0.0 then T.Mask := 0.0;
+  end;
+  if FallbackSpring.Duration > 0.0 then
+    T.Duration := FallbackSpring.Duration;
+  Result := Cut;
+end;
+
+procedure GrowTrackBrakeRewrap(var T: TGrowTrack; Dt: Single; const Spring: TSpring);
+var
+  Eff: TSpring;
+  RemT, O, V, NextH: Single;
+  Landed: Boolean;
+  DAdj: Single;
+begin
+  if Dt <= 0.0 then Exit;
+  RemT := T.Target - T.H;
+  if (Spring.Bounce <= 0.0) or (Spring.Duration <= 1e-5) then
+    Eff := Spring
+  else
+    Eff := SpringNew(Spring.Duration, 0.0);
+  SpringSample(Eff, -RemT, T.V, 0.0, Dt, O, V);
+  NextH := T.Target + O;
+  Landed := NextH <= T.Target;
+  if Landed then
+  begin
+    T.H := T.Target;
+    T.V := 0.0;
+    T.A := 0.0;
+  end
+  else
+  begin
+    T.H := NextH;
+    T.V := V;
+    DAdj := -T.A;
+    if DAdj < -PACE_J_BRAKE * Dt then DAdj := -PACE_J_BRAKE * Dt;
+    if DAdj > PACE_J_BRAKE * Dt then DAdj := PACE_J_BRAKE * Dt;
+    T.A := T.A + DAdj;
+  end;
+  T.Age := T.Age + Dt;
+end;
+
 procedure GrowTrackStepBy(var T: TGrowTrack; FrameDt: Single; const GrowSpring: TSpring;
   const Edge: TStreamEdge; CarryingTail: Boolean; RowSuperseded: Boolean);
 var
@@ -305,25 +392,7 @@ begin
     GrowTrackMergePace(T, P);
   end
   else if Paced and (Rem <= 0.0) then
-  begin
-    T.A := 0.0;
-    SpringSample(Eff, T.H, T.V, T.Target, Dt, X, V);
-    Lim := CAP_MAX * Dt;
-    D := X - T.H;
-    if D > Lim then D := Lim else if D < -Lim then D := -Lim;
-    Landed := D <= Rem;
-    if Landed then
-    begin
-      T.H := T.Target;
-      T.V := 0.0;
-    end
-    else
-    begin
-      T.H := T.H + D;
-      T.V := D / Dt;
-    end;
-    T.Age := T.Age + Dt;
-  end
+    GrowTrackBrakeRewrap(T, Dt, Eff)
   else if T.Whole then
   begin
     Eff := SpringWithDuration(Eff, Eff.Duration * Max(Sqrt(T.Span / GROWTH_WHOLE_REACH), 1.0));

@@ -5,23 +5,33 @@
   "role": "primary-behavioural-twin",
   "pascalFirst": "All PORT items must land in src/luni_*.pas after pascal-anything gate; upstream Rust is reference only.",
   "notes": "Luni is a full Free Pascal port of Rune (zero LCL). Every PORT must follow SDD in .agents/rules/, pascal-anything gates, and parity matrix specs/09. Prefer extending existing luni_* units over parallel APIs.",
-  "lastSeenSha": "62f289c9937e2d771f27555d52579517a1354d0c",
-  "lastSeenMessage": "fix(macos): keep fallback window drag smooth during active rendering (#13665)",
-  "lastSeenAt": "2026-12-30T13:30:00Z",
-  "lastCheckedAt": "2026-12-30T13:30:00Z",
-  "lastSyncNotes": "2026-12-30 10:30: +38 on dev since 30b96828 (SKIP/DEFER: node-graph, auth/payments, rune-gpu/wgsl, iOS/Android/mobile edit, media WebM). Next PORT candidate: rune-core growth prepare_close/brake_rewrap (e27f5f24) into luni_core_growth_pace after gate refresh. No Pascal PORT this run.",
+  "lastSeenSha": "50397561b81814cb5c0f77a479fafaa18e139f34",
+  "lastSeenMessage": "perf(rune-host): defer Linux GPU prewarm until after EventLoop::build (#13693)",
+  "lastSeenAt": "2026-12-30T21:30:00Z",
+  "lastCheckedAt": "2026-12-30T21:30:00Z",
+  "lastSyncNotes": "2026-12-30 18:30: +16 on dev since 62f289c9 (SKIP: rune-host/jpeg/el/image/cpu-boot paint, Android IME, web a11y, macOS menu, crash/media-av). PORT e27f5f24 (#13603): GrowTrackPrepareClose/BrakeRewrap + paced shrink uses spring rewrap in luni_core_growth.pas (simplified TGrowTrack; full Motion/Lift/Fold wiring deferred). cpui main unchanged.",
   "nextPortSlice": {
     "upstreamSha": "e27f5f246d0e9b3abef1654c5d5df222420030d9",
     "crates": [
-      "crates/rune-core/src/growth/pace.rs"
+      "crates/rune-runtime/src/runtime/commit/apply/growth/cold.rs",
+      "crates/rune-runtime/src/runtime/motion/growth_rows.rs"
     ],
     "luniUnits": [
-      "src/core/luni_core_growth_pace.pas",
-      "pascal/luni_core_growth_pace_pas"
+      "src/runtime/luni_runtime_growth_commit.pas"
     ],
-    "reason": "Bounded spring collapse for closing growth rows; extends gated GrowTrack parity."
+    "reason": "Runtime wiring for prepare_close + pinned viewport cut; needs full GrowTrack Motion/Lift parity beyond simplified TGrowTrack."
   },
-  "ported": [],
+  "ported": [
+    {
+      "upstreamSha": "e27f5f246d0e9b3abef1654c5d5df222420030d9",
+      "message": "fix(rune-runtime): collapse closing growth rows on a bounded spring (#13603)",
+      "luniUnits": [
+        "src/core/luni_core_growth.pas",
+        "pascal/luni_core_growth_pas/src/port.pas"
+      ],
+      "at": "2026-12-30T21:30:00Z"
+    }
+  ],
   "skip": [
     "Rust-only build/CI, npm/cargo publish, website and marketing assets unless mirrored in parity scripts",
     "Crates with no mapped Luni package in specs/00-master-roadmap-and-crate-mapping.md until roadmap updated",
