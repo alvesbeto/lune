@@ -5,16 +5,17 @@
   "role": "primary-behavioural-twin",
   "pascalFirst": "All PORT items must land in src/luni_*.pas after pascal-anything gate; upstream Rust is reference only.",
   "notes": "Luni is a full Free Pascal port of Rune (zero LCL). Every PORT must follow SDD in .agents/rules/, pascal-anything gates, and parity matrix specs/09. Prefer extending existing luni_* units over parallel APIs.",
-  "lastSeenSha": "73ad977d70207c50628244d018a8602c077e4616",
-  "lastSeenMessage": "fix(rune-gpu,host): accept linux-dmabuf v6 sampling GPUs and report rejected selections (#13270) (#13274)",
-  "lastSeenAt": "2026-12-28T21:35:00Z",
-  "lastCheckedAt": "2026-12-28T21:35:00Z",
-  "lastSyncNotes": "2026-12-28 18:30: +10 on origin/dev since 03631c81 (SKIP/DEFER: GPU dmabuf, WGSL texture_3d, media session/MPRIS, codecs PNG tEXt, native I/O sources). No Pascal PORT.",
+  "lastSeenSha": "30b96828954d5882cab73bfe4aecc83af979a3a8",
+  "lastSeenMessage": "fix(rune-runtime): offer spelling suggestions for keyboard field menu at caret (#13591)",
+  "lastSeenAt": "2026-12-30T00:20:00Z",
+  "lastCheckedAt": "2026-12-30T00:20:00Z",
+  "lastSyncNotes": "2026-12-29 18:30 (incl. missed 10:30 slot): +155 on origin/dev since 73ad977d (SKIP/DEFER: paint/scroll cache, runtime spelling menu, media/gpu fixes). No Pascal PORT.",
   "ported": [],
   "skip": [
     "Rust-only build/CI, npm/cargo publish, website and marketing assets unless mirrored in parity scripts",
     "Crates with no mapped Luni package in specs/00-master-roadmap-and-crate-mapping.md until roadmap updated",
-    "2026-12-28 batch 1363c42..03631c81: ci/web wasm baselines, browser popups, Happy Eyeballs HTTP, Wayland native_view_under, media session/MPRIS, render/paint perf — reference until mapped crate PORT"
+    "2026-12-28 batch 1363c42..03631c81: ci/web wasm baselines, browser popups, Happy Eyeballs HTTP, Wayland native_view_under, media session/MPRIS, render/paint perf — reference until mapped crate PORT",
+    "2026-12-29 batch 73ad977d..30b96828: large dev drift (paint, scroll, keyboard IME, rune-gpu tests, media video) — PORT oldest-first from deferred backlog"
   ],
   "defer": [
     {
@@ -28,6 +29,18 @@
       "toSha": "03631c81db240bbea7229d1ee184d46a335c5e6a",
       "count": 180,
       "reason": "Kit scroll/focus/paint, El::contents/inline_code_box, a11y Role::Mark, window Tx::in_window, blend modes follow-up — need spec + gated bridges per specs/09."
+    },
+    {
+      "fromSha": "03631c81db240bbea7229d1ee184d46a335c5e6a",
+      "toSha": "73ad977d70207c50628244d018a8602c077e4616",
+      "count": 10,
+      "reason": "Media playback rate/slots, rune-gpu dmabuf v6, WGSL texture_3d, PaintState suppress_under_punch, codecs PNG metadata — platform/media/gpu; PORT when specs/09 maps crate."
+    },
+    {
+      "fromSha": "73ad977d70207c50628244d018a8602c077e4616",
+      "toSha": "30b96828954d5882cab73bfe4aecc83af979a3a8",
+      "count": 155,
+      "reason": "Runtime keyboard spelling menu, spatial scroll text reveals, X11 wheel steps, media video refresh — classify per specs/09 before PORT."
     }
   ]
 }

@@ -3,18 +3,19 @@
   "role": "secondary-cpu-ui-inspiration",
   "pascalFirst": "Borrowed ideas must be implemented in src/luni_*.pas only; cpui Rust is never vendored.",
   "notes": "cpui is a Rust CPU-rendered native desktop UI stack. Luni already ports Rune; borrow from cpui only non-duplicative ideas: widget ergonomics, input/affix patterns, layout shortcuts, docs/tests culture, and API shapes that map cleanly to Object Pascal—never fork a second renderer or duplicate rune-kit/rune-core semantics under new names.",
-  "lastSeenSha": "8944efe91a4b83e30a1c631d2a8bcd059ea4195c",
-  "lastSeenMessage": "fix: stop multiline inputs from scrolling when their text fits (#698)",
-  "lastSeenAt": "2026-12-28T21:35:00Z",
-  "lastCheckedAt": "2026-12-28T21:35:00Z",
-  "lastSyncNotes": "2026-12-28 18:30: cpui unchanged at 8944efe; no new commits.",
+  "lastSeenSha": "1ae45c625a4f63c00e7c4814a406711393dda7bc",
+  "lastSeenMessage": "Merge pull request #581 from DEEIX-AI/dev",
+  "lastSeenAt": "2026-12-30T00:20:00Z",
+  "lastCheckedAt": "2026-12-30T00:20:00Z",
+  "lastSyncNotes": "2026-12-29 18:30: +11 since 8944efe (release 0.4.3, XIM compound text, text/GDI fixes) — SKIP/DEFER Rune-first.",
   "ported": [],
   "skip": [
     "Rust module tree copied verbatim without Pascal gate",
     "GPU-only paths when Luni policy is CPU ref + GL/VK backends per ADR-0005",
     "LCL or winit-only assumptions",
     "2026-12-27 batch: platform pipes (#671), renderer layer (#670), dialog restyle (#686-687) — no Luni module yet or Rune covers semantics",
-    "2026-12-28: #695-#698 input/render ergonomics — defer until matching rune-kit/rune-runtime PORT lands"
+    "2026-12-28: #695-#698 input/render ergonomics — defer until matching rune-kit/rune-runtime PORT lands",
+    "2026-12-29: #576-#582 merge to main — release and platform text/rendering; no parallel cpui port"
   ],
   "defer": [
     {
@@ -32,6 +33,12 @@
       "toSha": "8944efe91a4b83e30a1c631d2a8bcd059ea4195c",
       "count": 3,
       "reason": "cpui #695-#698: damage reporting, form controls, pointer coalesce — adopt patterns only after Rune parity for equivalent kit/runtime APIs."
+    },
+    {
+      "fromSha": "8944efe91a4b83e30a1c631d2a8bcd059ea4195c",
+      "toSha": "1ae45c625a4f63c00e7c4814a406711393dda7bc",
+      "count": 11,
+      "reason": "cpui 0.4.3 release train (#579-#582): XIM decode, Windows GDI baseline — ergonomics only after Rune input/runtime parity."
     }
   ]
 }
