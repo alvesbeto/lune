@@ -2,7 +2,8 @@ unit luni_autoscroll;
 
 {$mode objfpc}{$H+}
 
-{ Middle-click autoscroll state machine from crates/rune/src/runtime/input/autoscroll.rs. }
+{ Middle-click autoscroll state machine from crates/rune/src/runtime/input/autoscroll.rs.
+  A press that ends autoscroll still notifies passive OnAnyPress observers (rune #13796). }
 
 interface
 

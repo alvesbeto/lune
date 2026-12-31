@@ -6,8 +6,8 @@
   "lastSeenSha": "9da2ac3e45f42eed85f79c1810d9879eb6d89a01",
   "lastSeenMessage": "Merge pull request #787 from DEEIX-AI/dev",
   "lastSeenAt": "2026-12-31T13:30:00Z",
-  "lastCheckedAt": "2026-12-31T13:30:00Z",
-  "lastSyncNotes": "2026-12-31 10:30: +34 on main (0.5.0 #786, bitmap draw #785, Android docs/notifs #784) — defer ergonomics until Rune kit/runtime parity; no duplicate PORT.",
+  "lastCheckedAt": "2026-12-31T21:30:00Z",
+  "lastSyncNotes": "2026-12-31 18:30: main unchanged at 9da2ac3 (0.5.0); Rune-first, no PORT.",
   "ported": [],
   "skip": [
     "Rust module tree copied verbatim without Pascal gate",

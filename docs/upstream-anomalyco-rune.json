@@ -5,21 +5,21 @@
   "role": "primary-behavioural-twin",
   "pascalFirst": "All PORT items must land in src/luni_*.pas after pascal-anything gate; upstream Rust is reference only.",
   "notes": "Luni is a full Free Pascal port of Rune (zero LCL). Every PORT must follow SDD in .agents/rules/, pascal-anything gates, and parity matrix specs/09. Prefer extending existing luni_* units over parallel APIs.",
-  "lastSeenSha": "19bc4948b29be98157020a7d21d87852b23e5062",
-  "lastSeenMessage": "fix(host,runtime): keep macOS stall_present armed across CPU frame step (#13808) (#13812)",
-  "lastSeenAt": "2026-12-31T13:30:00Z",
-  "lastCheckedAt": "2026-12-31T13:30:00Z",
-  "lastSyncNotes": "2026-12-31 10:30: +56 on dev since 50397561 (SKIP/DEFER: PopupHost stack, paint/glides, platform/mobile, media/GStreamer, Vulkan SPIR-V). Fix growth_pas harness unit path (motion_spring). build.sh + test_luni OK; growth gate refreshed. cpui main +34 → 9da2ac3 (0.5.0) — Rune-first, no PORT.",
+  "lastSeenSha": "f5a03feb454ef6101b8ddb841319c0da6d119e48",
+  "lastSeenMessage": "fix(a11y,popup): report logical focus for shared popups to screen readers (#13868) (#13874)",
+  "lastSeenAt": "2026-12-31T21:30:00Z",
+  "lastCheckedAt": "2026-12-31T21:30:00Z",
+  "lastSyncNotes": "2026-12-31 18:30: +36 on dev since 19bc4948 (SKIP/DEFER: shared popups/a11y, paint/render perf, media/wayland/win32/macos, CI, SVG SMIL, tablet-v2). PORT 13951cc0 (#13796): press ending autoscroll still notifies OnAnyPress; chorded press while middle held does not. Autoscroll gate PASS 13/13; build.sh + test_luni OK. cpui main unchanged at 9da2ac3.",
   "nextPortSlice": {
-    "upstreamSha": "13951cc0e01780878e74b0bf6d323a3b60a92228",
+    "upstreamSha": "c4c9ad0b5efab0e387c96113071c6ca3e7eaf21d",
     "crates": [
-      "crates/rune/src/runtime/input/autoscroll.rs"
+      "crates/rune-image/src/place.rs"
     ],
     "luniUnits": [
-      "src/runtime/luni_autoscroll.pas",
-      "pascal/luni_autoscroll_pas"
+      "src/image/luni_image_place.pas",
+      "pascal/luni_image_place_pas"
     ],
-    "reason": "on_any_press when press ends autoscroll (#13796); gated bridge already PASS — small behavioural delta."
+    "reason": "feat(image,el): SurfaceFit::ScaleDown (#13805) — mapped image-place bridge; small additive fit mode."
   },
   "ported": [
     {
@@ -30,6 +30,16 @@
         "pascal/luni_core_growth_pas/src/port.pas"
       ],
       "at": "2026-12-30T21:30:00Z"
+    },
+    {
+      "upstreamSha": "13951cc0e01780878e74b0bf6d323a3b60a92228",
+      "message": "fix(input): notify on_any_press when a press ends autoscroll (#13796)",
+      "luniUnits": [
+        "src/runtime/luni_runtime.pas",
+        "src/runtime/luni_autoscroll.pas",
+        "tests/test_luni.lpr"
+      ],
+      "at": "2026-12-31T21:30:00Z"
     }
   ],
   "skip": [
@@ -74,6 +84,12 @@
       "toSha": "19bc4948b29be98157020a7d21d87852b23e5062",
       "count": 56,
       "reason": "PopupHost/simulated backend (#13729+), paint rigid-translate/glides (#13751+), rune-layout growing-row width (#13717), motion on_sequence_end (#13802), SelectionStyle::radius (#13795), shared-window lifecycle (#13578) — PORT mapped slices after growth runtime wiring; popup/gpu/media SKIP."
+    },
+    {
+      "fromSha": "19bc4948b29be98157020a7d21d87852b23e5062",
+      "toSha": "f5a03feb454ef6101b8ddb841319c0da6d119e48",
+      "count": 36,
+      "reason": "Shared popup focus/keys/IME/file-drop (#13824+), paint/render splice perf, text_box_trim/calibrate_baseline, SurfaceFit::ScaleDown, private_input, platform media/wayland/win32/macos, CI — PORT ScaleDown next; popup/gpu/media SKIP."
     }
   ]
 }

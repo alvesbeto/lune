@@ -3694,6 +3694,7 @@ var
   HitIdx, Mode: Integer;
   NewFocusId, HitId: string;
   WithinDist: Boolean;
+  StartsGesture: Boolean;
 begin
   if Length(FNodes) = 0 then
   begin
@@ -3701,6 +3702,7 @@ begin
     FCaptureIdx := -1;
     Exit;
   end;
+  StartsGesture := (not FPressing) and (FCaptureIdx < 0);
   if MiddleAutoscrollConsumePress(Button) then
   begin
     FPointerX := X;
@@ -3709,6 +3711,9 @@ begin
     FPressY := Y;
     FPressButton := Button;
     FPressing := True;
+    { Press ends autoscroll; passive OnAnyPress still hears a new gesture (#13796). }
+    if QueueEdges and StartsGesture then
+      EnqueueAnyPress(Button, X, Y);
     Exit;
   end;
   FPointerX := X;

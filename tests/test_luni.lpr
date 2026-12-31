@@ -5588,6 +5588,14 @@ type
     Heard: Integer;
   end;
 
+  PAutoScrollAnyPressState = ^TAutoScrollAnyPressState;
+  TAutoScrollAnyPressState = record
+    AnyCount: Integer;
+    LastBtn: TLuniPointerButton;
+    LastX, LastY: Single;
+    TargetHits: Integer;
+  end;
+
 procedure BtnBubbleLog(S: PBtnBubbleState; const Tag: AnsiString);
 begin
   if S^.N <= High(S^.Tags) then
@@ -5648,6 +5656,28 @@ function AutoScrollPlainView(State: Pointer): TEl;
 begin
   Result := LuniEl.Key('list').Size(200.0, 200.0).ScrollY
     .Child(LuniEl.Key('body').WFull.H(1000.0));
+end;
+
+procedure AutoScrollAnyPressObs(StatePtr: Pointer; Btn: TLuniPointerButton;
+  const Ev: TLuniPointerEvent; var Tx: TLuniTx);
+begin
+  TxLiveOnly(Tx);
+  Inc(PAutoScrollAnyPressState(StatePtr)^.AnyCount);
+  PAutoScrollAnyPressState(StatePtr)^.LastBtn := Btn;
+  PAutoScrollAnyPressState(StatePtr)^.LastX := Ev.WindowX;
+  PAutoScrollAnyPressState(StatePtr)^.LastY := Ev.WindowY;
+end;
+
+procedure AutoScrollAnyPressTarget(StatePtr: Pointer);
+begin
+  Inc(PAutoScrollAnyPressState(StatePtr)^.TargetHits);
+end;
+
+function AutoScrollAnyPressView(State: Pointer): TEl;
+begin
+  Result := LuniCol.Key('vp').Size(200.0, 200.0).ScrollY.OnAnyPress(@AutoScrollAnyPressObs)
+    .Child(LuniEl.Key('blank').WFull.H(100.0))
+    .Child(LuniEl.Key('target').WFull.H(500.0).OnPress(@AutoScrollAnyPressTarget));
 end;
 
 procedure TestMiddleAutoscrollScrollAndPanCursor;
@@ -6142,6 +6172,72 @@ begin
   end;
 end;
 
+procedure TestMiddleAutoscrollPressNotifiesAnyPress;
+var
+  St: TAutoScrollAnyPressState;
+  RT: TLuniRuntime;
+  Buttons: array[0..2] of TLuniPointerButton;
+  I: Integer;
+  Btn: TLuniPointerButton;
+begin
+  Buttons[0] := pbPrimary;
+  Buttons[1] := pbSecondary;
+  Buttons[2] := pbMiddle;
+  for I := 0 to High(Buttons) do
+  begin
+    Btn := Buttons[I];
+    FillChar(St, SizeOf(St), 0);
+    RT := TLuniRuntime.Create(@St, @AutoScrollAnyPressView, 200.0, 200.0, DefaultEnv);
+    try
+      RT.Frame(0.0);
+      RT.PointerDown(100.0, 40.0, pbMiddle);
+      RT.PointerUp(100.0, 40.0, pbMiddle);
+      RT.Frame(1.0 / 60.0);
+      Check(RT.MiddleAutoscrollActive, 'autoscroll latched before dismiss press');
+      St.AnyCount := 0;
+      St.TargetHits := 0;
+      RT.PointerDown(100.0, 140.0, Btn);
+      RT.PointerUp(100.0, 140.0, Btn);
+      RT.Frame(1.0 / 60.0);
+      Check(not RT.MiddleAutoscrollActive, 'dismiss press must end autoscroll');
+      Check(St.AnyCount = 1, 'OnAnyPress must hear the press that ends autoscroll');
+      Check(St.LastBtn = Btn, 'OnAnyPress button must match dismiss press');
+      Check((Abs(St.LastX - 100.0) < 0.5) and (Abs(St.LastY - 140.0) < 0.5),
+        'OnAnyPress must report window coords of dismiss press');
+      Check(St.TargetHits = 0, 'dismiss press must stay consumed by autoscroll');
+      St.AnyCount := 0;
+      RT.PointerDown(100.0, 140.0, pbPrimary);
+      RT.PointerUp(100.0, 140.0, pbPrimary);
+      RT.Frame(1.0 / 60.0);
+      Check(St.AnyCount = 1, 'next press after autoscroll must still notify OnAnyPress');
+      Check(St.TargetHits = 1, 'next press after autoscroll must reach the target');
+    finally
+      RT.Free;
+    end;
+  end;
+
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @AutoScrollAnyPressView, 200.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.PointerDown(100.0, 40.0, pbMiddle);
+    RT.Frame(1.0 / 60.0);
+    Check(RT.MiddleAutoscrollActive, 'held middle must keep autoscroll active');
+    St.AnyCount := 0;
+    St.TargetHits := 0;
+    RT.PointerDown(100.0, 60.0, pbPrimary);
+    RT.PointerUp(100.0, 60.0, pbPrimary);
+    RT.PointerUp(100.0, 40.0, pbMiddle);
+    RT.Frame(1.0 / 60.0);
+    Check(not RT.MiddleAutoscrollActive, 'chorded press must end held autoscroll');
+    Check(St.AnyCount = 0, 'chorded press ending held autoscroll must not fire OnAnyPress');
+    Check(St.TargetHits = 0, 'chorded press must stay consumed');
+  finally
+    RT.Free;
+  end;
+  WriteLn('[PASS] Middle autoscroll press notifies OnAnyPress (#13796)');
+end;
+
 procedure TestOnButtonBubblesInnermostFirst;
 var
   St: TBtnBubbleState;
@@ -6518,6 +6614,7 @@ begin
   WriteLn('[PASS] Middle autoscroll suite skipped (autoscroll disabled on DARWIN)');
 {$ELSE}
   TestMiddleAutoscrollOnButtonDeclined;
+  TestMiddleAutoscrollPressNotifiesAnyPress;
   TestMiddleAutoscrollScrollAndPanCursor;
   TestMiddleAutoscrollResumesAfterVirtualPrependAnchor;
   TestMiddleAutoscrollResumesWhenContentGrows;

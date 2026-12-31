@@ -69,7 +69,7 @@ alwaysApply: false
 | `crates/rune/src/el/virtual_list/places.rs` (+ `anchor_delta` scroll) | `pascal/luni_virtual_places_pas` | `src/runtime/luni_virtual_places.pas`, `luni_virtual_anchor.pas` | `replace` | **PASS (23/23)** | `true` |
 | `crates/rune/src/el/virtual_list.rs` (overscan window subset) | `pascal/luni_virtual_window_pas` | `src/runtime/luni_virtual_window.pas`, `FlattenNode` virtual expand | `replace` | **PASS (15/15)** | `true` |
 | `crates/rune/src/el/virtual_list/append.rs` (`try_append_rows`, mismatch probes) | `pascal/luni_virtual_append_pas` | `src/runtime/luni_virtual_append.pas`, snap `Keys` + `AppendOnlyFast` | `replace` | **PASS (11/11)** | `true` |
-| `crates/rune/src/runtime/input/autoscroll.rs` (pure step + speed + pan cursor) | `pascal/luni_autoscroll_pas` | `src/runtime/luni_autoscroll.pas` + `MiddleAutoscroll*` in runtime | `replace` | **PASS (13/13)** | `true` |
+| `crates/rune/src/runtime/input/autoscroll.rs` (pure step + speed + pan cursor; press ending autoscroll still fires `on_any_press`) | `pascal/luni_autoscroll_pas` | `src/runtime/luni_autoscroll.pas` + `MiddleAutoscroll*` in runtime | `replace` | **PASS (13/13)** | `true` |
 | `crates/rune/src/clipboard/tx.rs` (Tx copy merge) | `pascal/luni_clipboard_tx_pas` | `luni_tx.pas` + `luni_clipboard.pas` | `replace` | **PASS (7/7)** | `true` |
 | `crates/rune/src/runtime/input/titlebar.rs` (`TitlebarPress` pair/Region/Move) | `pascal/luni_titlebar_press_pas` | `luni_titlebar_press.pas` + runtime titlebar wiring | `replace` | **PASS (15/15)** | `true` |
 
