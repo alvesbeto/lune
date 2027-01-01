@@ -46,7 +46,7 @@ alwaysApply: false
 | `crates/rune-core/src/marks.rs` | `pascal/luni_core_marks_pas` | `src/core/luni_core_marks.pas` (launch marks, `test_scope`, metrics) | `replace` | **PASS (9/9)** | `true` |
 | `crates/rune-core/src/latest.rs` (native `Slot` land/start) | `pascal/luni_core_latest_pas` | `src/core/luni_core_latest.pas` | `replace` | **PASS (4/4)** | `true` |
 | `crates/rune-taffy/src/lib.rs` | `pascal/luni_taffy_pas` | `src/taffy/luni_taffy.pas` | `replace` | **PASS (3/3)** | `true` |
-| `crates/rune-image/src/place.rs` | `pascal/luni_image_place_pas` | `src/image/luni_image_place.pas` | `replace` | **PASS (7/7)** | `true` |
+| `crates/rune-image/src/place.rs` | `pascal/luni_image_place_pas` | `src/image/luni_image_place.pas` | `replace` | **PASS (11/11)** | `true` |
 | `crates/rune-image/src/shelf.rs` | `pascal/luni_image_shelf_pas` | `src/image/luni_image_shelf.pas` | `replace` | **PASS (3/3)** | `true` |
 | `crates/rune-text/src/measure.rs` | `pascal/luni_text_layout_pas` | `src/text/luni_text_layout.pas` | `replace` | **PASS (3/3)** | `true` |
 | `crates/rune-staging/src/buffer.rs` | `pascal/luni_staging_buffer_pas` | `src/gpu/luni_staging.pas` | `replace` | **PASS (9/9)** | `true` |

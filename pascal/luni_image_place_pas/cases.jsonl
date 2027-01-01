@@ -5,3 +5,7 @@
 {"fn": "scaled_dimensions", "args": [4000, 2000, 1024], "ok": [1024, 512]}
 {"fn": "scaled_dimensions", "args": [300, 1200, 512], "ok": [128, 512]}
 {"fn": "scaled_dimensions", "args": [256, 256, 512], "ok": [256, 256]}
+{"fn": "image_rect", "args": [[0.0, 0.0, 200.0, 120.0], [96, 64], "scale-down", "center", "center", false], "ok": [52.0, 28.0, 96.0, 64.0]}
+{"fn": "image_rect", "args": [[0.0, 0.0, 48.0, 120.0], [96, 64], "scale-down", "center", "center", false], "ok": [0.0, 44.0, 48.0, 32.0]}
+{"fn": "image_rect", "args": [[0.0, 0.0, 200.0, 100.0], [50, 40], "scale-down", "center", "center", false], "ok": [75.0, 30.0, 50.0, 40.0]}
+{"fn": "image_rect", "args": [[10.0, 20.0, 200.0, 100.0], [50, 40], "scale-down", "end", "start", true], "ok": [160.0, 20.0, 50.0, 40.0]}

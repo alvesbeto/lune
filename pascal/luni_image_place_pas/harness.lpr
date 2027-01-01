@@ -24,6 +24,7 @@ end;
 function ParseFit(const S: string): TSurfaceFit;
 begin
   if S = 'fill' then Exit(sfFill);
+  if (S = 'scale-down') or (S = 'scaledown') then Exit(sfScaleDown);
   Result := sfFit;
 end;
 

@@ -138,6 +138,8 @@ var
   St: TImgState;
   RT: TLuniRuntime;
   FB: TLuniFramebuffer;
+  Node, FitRect: TRectF4;
+  Place: TSurfacePlace;
 begin
   { 4x4 checkerboard -> 2x2 linear-light downsample }
   SetLength(Src, 4 * 4 * 4);
@@ -155,6 +157,18 @@ begin
   Check(DownsampleRgbaLinear(4, 4, Src, 2, 2, Down), 'DownsampleRgbaLinear must succeed');
   { Linear 0.5 encoded to sRGB is ~188, not 128 }
   Check((Down[0] >= 184) and (Down[0] <= 192), Format('linear-light 50%% gray expected ~188, got %d', [Down[0]]));
+
+  { SurfaceFit::ScaleDown (#13805): 1:1 when the image fits, Fit when it must shrink }
+  Node[0] := 0.0; Node[1] := 0.0; Node[2] := 200.0; Node[3] := 120.0;
+  Place := SurfacePlaceCentred;
+  FitRect := ImageRect(Node, 96, 64, sfScaleDown, Place);
+  Check((Abs(FitRect[0] - 52.0) < 1e-4) and (Abs(FitRect[1] - 28.0) < 1e-4) and
+    (Abs(FitRect[2] - 96.0) < 1e-4) and (Abs(FitRect[3] - 64.0) < 1e-4),
+    'ScaleDown must keep a fitting image at 1:1');
+  Node[2] := 48.0; Node[3] := 120.0;
+  FitRect := ImageRect(Node, 96, 64, sfScaleDown, Place);
+  Check((Abs(FitRect[2] - 48.0) < 1e-4) and (Abs(FitRect[3] - 32.0) < 1e-4),
+    'ScaleDown must shrink like Fit when the image overflows');
 
   { Content-addressed atlas upload deduplication }
   Pix := PixelsFromRGBA(4, 4, Src);

@@ -11,7 +11,7 @@ uses
 
 type
   TImageAlign = (iaStart, iaCenter, iaEnd);
-  TSurfaceFit = (sfFit, sfFill);
+  TSurfaceFit = (sfFit, sfFill, sfScaleDown);
   TImageFilter = (ifLinear, ifNearest);
   TPixelsWrap = (pwRepeat, pwMirror, pwExtend);
 
@@ -70,10 +70,12 @@ begin
   begin
     A := Node[2] / SW;
     B := Node[3] / SH;
-    if Fit = sfFit then
-      Scale := Min(A, B)
+    case Fit of
+      sfFit: Scale := Min(A, B);
+      sfScaleDown: Scale := Min(Min(A, B), 1.0);
     else
       Scale := Max(A, B);
+    end;
   end;
 
   Kx := AlignShare(Place.AnchorX);

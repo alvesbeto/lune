@@ -5,21 +5,21 @@
   "role": "primary-behavioural-twin",
   "pascalFirst": "All PORT items must land in src/luni_*.pas after pascal-anything gate; upstream Rust is reference only.",
   "notes": "Luni is a full Free Pascal port of Rune (zero LCL). Every PORT must follow SDD in .agents/rules/, pascal-anything gates, and parity matrix specs/09. Prefer extending existing luni_* units over parallel APIs.",
-  "lastSeenSha": "f5a03feb454ef6101b8ddb841319c0da6d119e48",
-  "lastSeenMessage": "fix(a11y,popup): report logical focus for shared popups to screen readers (#13868) (#13874)",
-  "lastSeenAt": "2026-12-31T21:30:00Z",
-  "lastCheckedAt": "2026-12-31T21:30:00Z",
-  "lastSyncNotes": "2026-12-31 18:30: +36 on dev since 19bc4948 (SKIP/DEFER: shared popups/a11y, paint/render perf, media/wayland/win32/macos, CI, SVG SMIL, tablet-v2). PORT 13951cc0 (#13796): press ending autoscroll still notifies OnAnyPress; chorded press while middle held does not. Autoscroll gate PASS 13/13; build.sh + test_luni OK. cpui main unchanged at 9da2ac3.",
+  "lastSeenSha": "1f4754c25ba25e19569f7c0a393c40ce1882b342",
+  "lastSeenMessage": "perf(media-surface): wait on GPU completions on Linux instead of polling (#13950) (#13954)",
+  "lastSeenAt": "2027-01-01T13:30:00Z",
+  "lastCheckedAt": "2027-01-01T13:30:00Z",
+  "lastSyncNotes": "2027-01-01 10:30: +40 on dev since f5a03feb (SKIP/DEFER: paint/vector/svg, popup/a11y, media/gpu/wayland/web, kit Sidebar scroll_bar). PORT c4c9ad0b (#13805): sfScaleDown in luni_image_place — 1:1 when the image fits, Fit when it must shrink. Image-place gate PASS 11/11; build.sh + test_luni OK. cpui main unchanged at 9da2ac3.",
   "nextPortSlice": {
-    "upstreamSha": "c4c9ad0b5efab0e387c96113071c6ca3e7eaf21d",
+    "upstreamSha": "e67eb223f3ce50b05618b4abf9c0e70b74caa37c",
     "crates": [
-      "crates/rune-image/src/place.rs"
+      "crates/rune/src/runtime"
     ],
     "luniUnits": [
-      "src/image/luni_image_place.pas",
-      "pascal/luni_image_place_pas"
+      "src/runtime/luni_runtime.pas",
+      "tests/test_luni.lpr"
     ],
-    "reason": "feat(image,el): SurfaceFit::ScaleDown (#13805) — mapped image-place bridge; small additive fit mode."
+    "reason": "fix(runtime): drop queued press focus when target is no longer focusable (#13920) — mapped runtime focus path."
   },
   "ported": [
     {
@@ -40,6 +40,16 @@
         "tests/test_luni.lpr"
       ],
       "at": "2026-12-31T21:30:00Z"
+    },
+    {
+      "upstreamSha": "c4c9ad0b5efab0e387c96113071c6ca3e7eaf21d",
+      "message": "feat(image,el): add SurfaceFit::ScaleDown (#13805)",
+      "luniUnits": [
+        "src/image/luni_image_place.pas",
+        "pascal/luni_image_place_pas/src/port.pas",
+        "tests/test_luni.lpr"
+      ],
+      "at": "2027-01-01T13:30:00Z"
     }
   ],
   "skip": [
@@ -90,6 +100,12 @@
       "toSha": "f5a03feb454ef6101b8ddb841319c0da6d119e48",
       "count": 36,
       "reason": "Shared popup focus/keys/IME/file-drop (#13824+), paint/render splice perf, text_box_trim/calibrate_baseline, SurfaceFit::ScaleDown, private_input, platform media/wayland/win32/macos, CI — PORT ScaleDown next; popup/gpu/media SKIP."
+    },
+    {
+      "fromSha": "f5a03feb454ef6101b8ddb841319c0da6d119e48",
+      "toSha": "1f4754c25ba25e19569f7c0a393c40ce1882b342",
+      "count": 40,
+      "reason": "Paint/vector/Lottie/SVG mask perf, popup host/focus, media-av/gpu/wayland, web text/a11y, kit Sidebar scroll_bar (#13904), selection drag image — PORT runtime focus fixes (#13919/#13920) next; kit/popup/gpu/media SKIP until mapped."
     }
   ]
 }
