@@ -6375,6 +6375,138 @@ begin
   end;
 end;
 
+type
+  PStalePressState = ^TStalePressState;
+  TStalePressState = record
+    Swapped: Boolean;
+    Gate: Integer;
+    Keys: Integer;
+    Presses: Integer;
+    Blurs: Integer;
+  end;
+
+procedure OnStaleHostBlur(State: Pointer; Focused: Boolean; var Tx: TLuniTx);
+begin
+  if not Focused then
+    Inc(PStalePressState(State)^.Blurs);
+end;
+
+function OnStaleHostKey(State: Pointer; const Ev: TLuniKeyEvent; var Tx: TLuniTx): Boolean;
+begin
+  Result := False;
+  if (Ev.Code = lkChar) and (Ev.Text = 'a') then
+  begin
+    Inc(PStalePressState(State)^.Keys);
+    Result := True;
+  end;
+end;
+
+procedure OnStaleBtnPress(State: Pointer);
+begin
+  Inc(PStalePressState(State)^.Presses);
+end;
+
+function StalePressView(State: Pointer): TEl;
+var
+  S: PStalePressState;
+  BtnKey: string;
+  Btn: TEl;
+begin
+  S := PStalePressState(State);
+  if S^.Swapped then BtnKey := 'after-btn' else BtnKey := 'before-btn';
+  Btn := LuniEl.Key(BtnKey).Size(100.0, 32.0).Focusable(True).OnPress(@OnStaleBtnPress);
+  case S^.Gate of
+    1: Btn := Btn.Disabled(True);
+    2: Btn := Btn.Opacity(0.0);
+    3: Btn := Btn.Inert(True);
+  end;
+  Result := LuniCol.Key('host').Size(240.0, 120.0).Focusable(True)
+    .OnFocusChange(@OnStaleHostBlur)
+    .OnKeyTx(@OnStaleHostKey)
+    .Child(LuniCol.Child(Btn));
+  if S^.Gate = 4 then
+    Result := Result.Child(
+      LuniCol.Key('inner').Size(160.0, 60.0).Focusable(True).Modal(True));
+end;
+
+procedure StalePressKey(RT: TLuniRuntime; const Ch: string);
+var
+  Ev: TLuniKeyEvent;
+begin
+  Ev := Default(TLuniKeyEvent);
+  Ev.Code := lkChar;
+  Ev.Text := Ch;
+  RT.KeyDown(Ev);
+end;
+
+procedure TestStalePressFocus;
+var
+  St: TStalePressState;
+  RT: TLuniRuntime;
+  BX, BY, NX, NY: Single;
+  Gate: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  RT := TLuniRuntime.Create(@St, @StalePressView, 240.0, 120.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    RT.SetFocus('host');
+    RT.Frame(0.0);
+    Check(RT.IsFocused('host'), 'host must hold focus before the press');
+    St.Blurs := 0;
+
+    Check(RT.Find('before-btn', BX, BY), 'pressed button present');
+    StalePressKey(RT, 'z');
+    RT.PointerDown(BX, BY);
+    St.Swapped := True;
+    RT.MarkDirty;
+    RT.PointerUp(BX, BY);
+    RT.Frame(0.0);
+
+    Check(St.Presses = 0, 'release must not activate the replacement button');
+    Check(RT.IsFocused('host'), 'stale press focus must return to the prior owner');
+    StalePressKey(RT, 'a');
+    RT.Frame(0.0);
+    Check(St.Keys = 1, 'prior owner must keep receiving keys');
+
+    Check(RT.Find('after-btn', NX, NY), 'replacement button present');
+    RT.PointerDown(NX, NY);
+    RT.PointerUp(NX, NY);
+    RT.Frame(0.0);
+    Check(St.Presses = 1, 'a fresh press on the replacement must activate it');
+    Check(RT.IsFocused('after-btn'), 'a fresh press on the replacement must focus it');
+    WriteLn('[PASS] Stale press focus returns to the prior owner (#13920)');
+  finally
+    RT.Free;
+  end;
+
+  for Gate := 1 to 4 do
+  begin
+    FillChar(St, SizeOf(St), 0);
+    RT := TLuniRuntime.Create(@St, @StalePressView, 240.0, 120.0, DefaultEnv);
+    try
+      RT.Frame(0.0);
+      RT.SetFocus('host');
+      RT.Frame(0.0);
+      Check(RT.Find('before-btn', BX, BY), 'gated button present');
+      StalePressKey(RT, 'z');
+      RT.PointerDown(BX, BY);
+      St.Gate := Gate;
+      RT.MarkDirty;
+      RT.PointerUp(BX, BY);
+      RT.Frame(0.0);
+      if Gate = 4 then
+        Check(RT.IsFocused('inner'), 'modal cover must take focus from the stale press')
+      else
+        Check(RT.IsFocused('host'), 'disabled, hidden, or inert press must restore prior focus');
+      Check(St.Presses = 0, 'gated button must not receive the stale press');
+    finally
+      RT.Free;
+    end;
+  end;
+  WriteLn('[PASS] Pressed button becoming unfocusable drops stale focus (#13920)');
+end;
+
 procedure TestPointerDispatchSecondaryMiddleImmediate;
 var
   St: TExtraBtnState;
@@ -6642,5 +6774,6 @@ begin
   TestVirtualPlacesDedupeKeys;
   TestPointerDispatchImmediateFocusDrag;
   TestPointerDispatchSecondaryMiddleImmediate;
+  TestStalePressFocus;
   WriteLn('ALL LUNI TESTS PASSED');
 end.

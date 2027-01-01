@@ -292,6 +292,8 @@ type
     FPressedIdx: Integer;
     FHoveredId: string;
     FFocusedId: string;
+    FFocusRestoreId: string;
+    FPressFocusPending: Boolean;
     FActiveSpring: TSpring;
     FHasActiveSpring: Boolean;
     FPressing: Boolean;
@@ -481,6 +483,12 @@ type
     procedure BuildEdgeCandidates(StartX, StartY: Single);
     procedure TryBeginTouchEdge(X, Y: Single);
     procedure NotifyFocusChange(const NewFocusId: string);
+    function NodeCanKeepFocus(Idx: Integer): Boolean;
+    function PressTargetDeliverable(const NodeStableId: string): Boolean;
+    function FallbackFocusId: string;
+    procedure DropStaleFocus;
+    procedure RememberPressFocus(const PreviousFocusId: string);
+    procedure ClearPressFocusRestore;
     procedure NotifyHoverChange(const NewHoverId: string);
     procedure NotifyAnyPress(Btn: TLuniPointerButton; X, Y: Single);
     function NodeHasPressHandler(Idx: Integer): Boolean;
@@ -750,6 +758,8 @@ begin
   FPressedIdx := -1;
   FHoveredId := '';
   FFocusedId := '';
+  FFocusRestoreId := '';
+  FPressFocusPending := False;
   FPressing := False;
   FCaptureIdx := -1;
   FDragActive := False;
@@ -2099,6 +2109,7 @@ begin
   end;
   if FNeedsCommit then
     MeasureAndApply;
+  DropStaleFocus;
   if Dt > 0.0 then
   begin
     StepGrowthRows(Dt);
@@ -2908,6 +2919,7 @@ begin
   begin
     NotifyFocusChange(Tx.FocusStableId);
     FFocusedId := Tx.FocusStableId;
+    ClearPressFocusRestore;
     FNeedsCommit := True;
     SyncImeAreaForFocus;
   end;
@@ -3450,6 +3462,13 @@ begin
   SetLength(FActionQueue, 0);
   for I := 0 to High(Q) do
   begin
+    { A pending view commit (state swap, routed key) must land before the next
+      queued action, so a press cannot fire against a control that is gone (#13920). }
+    if FNeedsCommit then
+    begin
+      MeasureAndApply;
+      DropStaleFocus;
+    end;
     case Q[I].Kind of
       iakWindowKey:
         InvokeWindowKeyWithChain(Q[I].KeyEv);
@@ -3464,15 +3483,21 @@ begin
         NotifyAnyPress(Q[I].AnyPressButton, Q[I].AnyPressX, Q[I].AnyPressY);
       iakDeliverPress:
         begin
-          Idx := FindRetainedById(Q[I].NodeStableId);
-          if Idx >= 0 then
-            DispatchPress(Idx, Q[I].PressX, Q[I].PressY, Q[I].PressButton);
+          if PressTargetDeliverable(Q[I].NodeStableId) then
+          begin
+            Idx := FindRetainedById(Q[I].NodeStableId);
+            if Idx >= 0 then
+              DispatchPress(Idx, Q[I].PressX, Q[I].PressY, Q[I].PressButton);
+          end;
         end;
       iakDeliverSecondary:
         begin
-          Idx := FindRetainedById(Q[I].NodeStableId);
-          if Idx >= 0 then
-            DispatchSecondaryPress(Idx, Q[I].PressX, Q[I].PressY);
+          if PressTargetDeliverable(Q[I].NodeStableId) then
+          begin
+            Idx := FindRetainedById(Q[I].NodeStableId);
+            if Idx >= 0 then
+              DispatchSecondaryPress(Idx, Q[I].PressX, Q[I].PressY);
+          end;
         end;
       iakKeyDown:
         DeliverKeyDownWithChain(Q[I].KeyEv);
@@ -3535,6 +3560,91 @@ end;
 procedure TLuniRuntime.ImeCommit(const Text: string);
 begin
   EnqueueImeCommit(Text);
+end;
+
+procedure TLuniRuntime.ClearPressFocusRestore;
+begin
+  FFocusRestoreId := '';
+  FPressFocusPending := False;
+end;
+
+procedure TLuniRuntime.RememberPressFocus(const PreviousFocusId: string);
+begin
+  FFocusRestoreId := PreviousFocusId;
+  FPressFocusPending := True;
+end;
+
+function TLuniRuntime.NodeCanKeepFocus(Idx: Integer): Boolean;
+var
+  ModalIdx: Integer;
+begin
+  Result := False;
+  if (Idx < 0) or (Idx > High(FNodes)) then Exit;
+  if not FNodes[Idx].Focusable then Exit;
+  if FNodes[Idx].OpacityVal <= 0.0 then Exit;
+  ModalIdx := TopModalNodeIdx;
+  if (ModalIdx >= 0) and (not IsNodeInSubtree(Idx, ModalIdx)) then Exit;
+  Result := True;
+end;
+
+function TLuniRuntime.PressTargetDeliverable(const NodeStableId: string): Boolean;
+var
+  Idx, ModalIdx: Integer;
+begin
+  Result := False;
+  if NodeStableId = '' then Exit;
+  Idx := FindRetainedById(NodeStableId);
+  if Idx < 0 then Exit;
+  if FNodes[Idx].Disabled or FNodes[Idx].Inert then Exit;
+  if FNodes[Idx].OpacityVal <= 0.0 then Exit;
+  ModalIdx := TopModalNodeIdx;
+  if (ModalIdx >= 0) and (not IsNodeInSubtree(Idx, ModalIdx)) then Exit;
+  Result := True;
+end;
+
+function TLuniRuntime.FallbackFocusId: string;
+var
+  I, ModalIdx, RestoreIdx: Integer;
+begin
+  Result := '';
+  if FPressFocusPending and (FFocusRestoreId <> '') then
+  begin
+    RestoreIdx := FindRetainedById(FFocusRestoreId);
+    if NodeCanKeepFocus(RestoreIdx) then
+      Exit(FFocusRestoreId);
+  end;
+  ModalIdx := TopModalNodeIdx;
+  if ModalIdx < 0 then Exit;
+  if NodeCanKeepFocus(ModalIdx) then
+    Exit(FNodes[ModalIdx].StableId);
+  for I := 0 to High(FNodes) do
+    if IsNodeInSubtree(I, ModalIdx) and NodeCanKeepFocus(I) then
+      Exit(FNodes[I].StableId);
+end;
+
+procedure TLuniRuntime.DropStaleFocus;
+var
+  Idx: Integer;
+  NewFocusId: string;
+begin
+  if FFocusedId = '' then
+  begin
+    if FPressFocusPending then
+      ClearPressFocusRestore;
+    Exit;
+  end;
+  Idx := FindRetainedById(FFocusedId);
+  if NodeCanKeepFocus(Idx) then
+    Exit;
+  NewFocusId := FallbackFocusId;
+  if NewFocusId <> FFocusedId then
+  begin
+    NotifyFocusChange(NewFocusId);
+    FFocusedId := NewFocusId;
+    FNeedsCommit := True;
+    SyncImeAreaForFocus;
+  end;
+  ClearPressFocusRestore;
 end;
 
 procedure TLuniRuntime.NotifyFocusChange(const NewFocusId: string);
@@ -3759,6 +3869,7 @@ begin
     begin
       NotifyFocusChange('');
       FFocusedId := '';
+      ClearPressFocusRestore;
       FNeedsCommit := True;
     end;
     Exit;
@@ -3791,6 +3902,7 @@ begin
 
   if NewFocusId <> FFocusedId then
   begin
+    RememberPressFocus(FFocusedId);
     NotifyFocusChange(NewFocusId);
     FFocusedId := NewFocusId;
     FNeedsCommit := True;
@@ -4499,6 +4611,7 @@ begin
   begin
     NotifyFocusChange('');
     FFocusedId := '';
+    ClearPressFocusRestore;
     FNeedsCommit := True;
   end;
 end;
@@ -4977,6 +5090,7 @@ begin
     NextPos := (CurPos + 1) mod Length(FocusList);
 
   FFocusedId := FNodes[FocusList[NextPos]].StableId;
+  ClearPressFocusRestore;
   FNeedsCommit := True;
 end;
 
@@ -5270,6 +5384,7 @@ procedure TLuniRuntime.SetFocus(const Key: string);
 begin
   if Key = '' then FFocusedId := ''
   else FFocusedId := 'k:' + Key;
+  ClearPressFocusRestore;
   FNeedsCommit := True;
   SyncImeAreaForFocus;
 end;
