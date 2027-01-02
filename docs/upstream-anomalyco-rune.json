@@ -5,13 +5,13 @@
   "role": "primary-behavioural-twin",
   "pascalFirst": "All PORT items must land in src/luni_*.pas after pascal-anything gate; upstream Rust is reference only.",
   "notes": "Luni is a full Free Pascal port of Rune (zero LCL). Every PORT must follow SDD in .agents/rules/, pascal-anything gates, and parity matrix specs/09. Prefer extending existing luni_* units over parallel APIs.",
-  "lastSeenSha": "9f9132181eb085734aa2e324b18415daea76f058",
-  "lastSeenMessage": "fix(web-a11y): preserve accessible name on mid-word wrapped controls (#14023) (#14025)",
-  "lastSeenAt": "2027-01-01T21:30:00Z",
-  "lastCheckedAt": "2027-01-01T21:30:00Z",
-  "lastSyncNotes": "2027-01-01 18:30: +31 on dev since 1f4754c2 (SKIP/DEFER: web-a11y, popup, markdown, svg, cli, vulkan, media, font, drag_out). PORT e67eb223 (#13920): stale press focus — commit pending view before drain, skip press if target missing/disabled/inert/hidden/outside modal, restore prior focus. test_luni OK. cpui main unchanged at 9da2ac3.",
+  "lastSeenSha": "ba381850ffdfffb60a581787254be58a08f97a1b",
+  "lastSeenMessage": "fix(paint): guard offscreen inner-clip PaintKeep shifts under rounded masks and fractional scales (#14113)",
+  "lastSeenAt": "2027-01-02T13:30:00Z",
+  "lastCheckedAt": "2027-01-02T13:30:00Z",
+  "lastSyncNotes": "2027-01-02 10:30: +31 on dev since 9f913218 (SKIP/DEFER: popup host, paint/render, vulkan/dx12, media, mobile, font, tooling). PORT 1f039a0d (#14002): trackpad_scroll_multiplier scales precise PointerWheelPrecise deltas; discrete PointerWheel notches and TouchWheel unchanged. test_luni OK. cpui main unchanged at 9da2ac3.",
   "nextPortSlice": {
-    "upstreamSha": "1f039a0d9864e2afe0b480357307cdf927da5e82",
+    "upstreamSha": "a40f4639a9a35e8148b22043fb8a7967201670ca",
     "crates": [
       "crates/rune-runtime/src/runtime/input"
     ],
@@ -19,7 +19,7 @@
       "src/runtime/luni_runtime.pas",
       "tests/test_luni.lpr"
     ],
-    "reason": "feat(scroll): add app-level trackpad_scroll_multiplier (#13991/#14002) — mapped runtime wheel path."
+    "reason": "feat(input): report every mouse button in on_window_pointer (#14066) — mapped runtime pointer path."
   },
   "ported": [
     {
@@ -59,6 +59,16 @@
         "tests/test_luni.lpr"
       ],
       "at": "2027-01-01T21:30:00Z"
+    },
+    {
+      "upstreamSha": "1f039a0d9864e2afe0b480357307cdf927da5e82",
+      "message": "feat(scroll): add app-level trackpad_scroll_multiplier (#13991) (#14002)",
+      "luniUnits": [
+        "src/runtime/luni_runtime.pas",
+        "src/runtime/luni_tx.pas",
+        "tests/test_luni.lpr"
+      ],
+      "at": "2027-01-02T13:30:00Z"
     }
   ],
   "skip": [
@@ -121,6 +131,12 @@
       "toSha": "9f9132181eb085734aa2e324b18415daea76f058",
       "count": 31,
       "reason": "web-a11y, popup host/focus, markdown, svg, rune-cli, vulkan, media-surface, font shaping, drag_out — SKIP until mapped; PORT trackpad_scroll_multiplier (#14002) next among runtime scroll."
+    },
+    {
+      "fromSha": "9f9132181eb085734aa2e324b18415daea76f058",
+      "toSha": "ba381850ffdfffb60a581787254be58a08f97a1b",
+      "count": 31,
+      "reason": "PopupHost shared windows, paint/render keep, vulkan/dx12, media timestamps, mobile privacy/calendar, font marks, tooling flags — SKIP until mapped; PORT on_window_pointer buttons (#14066) next."
     }
   ]
 }

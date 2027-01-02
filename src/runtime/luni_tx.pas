@@ -92,6 +92,8 @@ type
     HasWindowTitle: Boolean;
     WindowTitle: string;
     UrgentFrame: Boolean;
+    HasTrackpadScrollMultiplier: Boolean;
+    TrackpadScrollMultiplier: Single;
   end;
 
   { Subset of crates/rune::PointerEvent for local pointer/secondary handlers. }
@@ -137,6 +139,7 @@ procedure TxSendKey(var Tx: TLuniTx; const Ev: TLuniKeyEvent);
 procedure TxCopy(var Tx: TLuniTx; const Text: string);
 procedure TxSetTitle(var Tx: TLuniTx; const Title: string);
 procedure TxRequestUrgentFrame(var Tx: TLuniTx);
+procedure TxSetTrackpadScrollMultiplier(var Tx: TLuniTx; Multiplier: Single);
 function TxSnaps(const Tx: TLuniTx): Boolean;
 procedure MergeCommit(var Base: TLuniCommitKind; const One: TLuniCommitKind);
 
@@ -171,6 +174,8 @@ begin
   Tx.HasWindowTitle := False;
   Tx.WindowTitle := '';
   Tx.UrgentFrame := False;
+  Tx.HasTrackpadScrollMultiplier := False;
+  Tx.TrackpadScrollMultiplier := 1.0;
 end;
 
 procedure TxCopy(var Tx: TLuniTx; const Text: string);
@@ -183,6 +188,12 @@ procedure TxSetTitle(var Tx: TLuniTx; const Title: string);
 begin
   Tx.HasWindowTitle := True;
   Tx.WindowTitle := Title;
+end;
+
+procedure TxSetTrackpadScrollMultiplier(var Tx: TLuniTx; Multiplier: Single);
+begin
+  Tx.HasTrackpadScrollMultiplier := True;
+  Tx.TrackpadScrollMultiplier := Multiplier;
 end;
 
 procedure TxRequestUrgentFrame(var Tx: TLuniTx);

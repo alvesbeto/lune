@@ -6507,6 +6507,100 @@ begin
   WriteLn('[PASS] Pressed button becoming unfocusable drops stale focus (#13920)');
 end;
 
+procedure TrackpadMultiplierPress(StatePtr: Pointer; var Tx: TLuniTx);
+begin
+  if StatePtr <> nil then ;
+  TxSetTrackpadScrollMultiplier(Tx, 0.5);
+end;
+
+function TrackpadMultiplierView(StatePtr: Pointer): TEl;
+var
+  ScrollBox: TEl;
+  I: Integer;
+begin
+  if StatePtr <> nil then ;
+  ScrollBox := KitScrollArea('scr', 200.0, 90.0, True);
+  for I := 1 to 6 do
+    ScrollBox.Child(LuniEl.Size(176.0, 30.0).Fill(Oklch(0.4, 0.1, 200.0)));
+  Result := LuniCol.WFull.HFull.Child(ScrollBox)
+    .Child(LuniEl.Key('mul').Size(40.0, 20.0).Focusable(True).OnPressTx(@TrackpadMultiplierPress));
+end;
+
+procedure SettleScroll(RT: TLuniRuntime);
+var
+  I: Integer;
+begin
+  for I := 1 to 45 do
+    RT.Frame(1.0 / 60.0);
+end;
+
+procedure TestTrackpadScrollMultiplier;
+var
+  St: TScrollTestState;
+  RT: TLuniRuntime;
+  SX, SY, Off, MaxScr: Single;
+  Bad: array[0..4] of Single;
+  I: Integer;
+begin
+  FillChar(St, SizeOf(St), 0);
+  Bad[0] := 0.0;
+  Bad[1] := -1.5;
+  Bad[2] := NaN;
+  Bad[3] := Infinity;
+  Bad[4] := NegInfinity;
+  RT := TLuniRuntime.Create(@St, @TrackpadMultiplierView, 300.0, 200.0, DefaultEnv);
+  try
+    RT.Frame(0.0);
+    Check(Abs(RT.TrackpadScrollMultiplier - 1.0) < 1e-6, 'trackpad multiplier defaults to 1');
+    for I := 0 to High(Bad) do
+    begin
+      RT.SetTrackpadScrollMultiplier(2.5);
+      RT.SetTrackpadScrollMultiplier(Bad[I]);
+      Check(Abs(RT.TrackpadScrollMultiplier - 1.0) < 1e-6, 'invalid trackpad multiplier restores 1');
+    end;
+
+    Check(RT.Find('scr', SX, SY), 'scr should be findable');
+    MaxScr := RT.ScrollMax('scr');
+    Check(MaxScr > 40.0, 'scroll range must fit the multiplier checks');
+
+    RT.SetTrackpadScrollMultiplier(2.5);
+    RT.ScrollToInstantY('scr', 0.0);
+    RT.PointerWheelPrecise(SX, SY, 0.0, -8.0);
+    SettleScroll(RT);
+    Off := RT.ScrollOffset('scr');
+    Check(Abs(Off - 20.0) < 0.6, 'precise delta must scale by the trackpad multiplier');
+
+    RT.PointerWheelPrecise(SX, SY, 0.0, -8.0);
+    SettleScroll(RT);
+    Off := RT.ScrollOffset('scr');
+    Check(Abs(Off - 40.0) < 0.8, 'a second precise delta must keep the same multiplier');
+
+    RT.SetTrackpadScrollMultiplier(4.0);
+    RT.PointerWheel(SX, SY, 0.0, -1.0);
+    SettleScroll(RT);
+    Off := RT.ScrollOffset('scr');
+    Check(Abs(Off - 72.0) < 0.8, 'discrete wheel notch must ignore the trackpad multiplier');
+
+    RT.SetTrackpadScrollMultiplier(1.0E20);
+    RT.ScrollToInstantY('scr', 0.0);
+    RT.PointerWheelPrecise(SX, SY, 0.0, -1.0E30);
+    SettleScroll(RT);
+    Off := RT.ScrollOffset('scr');
+    Check((Off >= 0.0) and (Off <= RT.ScrollMax('scr') + 0.6) and
+      (not IsNan(Off)) and (not IsInfinite(Off)),
+      'overflowing precise scale must not poison the scroll offset');
+
+    Check(RT.Find('mul', SX, SY), 'multiplier button present');
+    RT.PointerDown(SX, SY);
+    RT.PointerUp(SX, SY);
+    RT.Frame(0.0);
+    Check(Abs(RT.TrackpadScrollMultiplier - 0.5) < 1e-6, 'Tx must update the trackpad multiplier');
+    WriteLn('[PASS] Trackpad scroll multiplier scales precise deltas only (#14002)');
+  finally
+    RT.Free;
+  end;
+end;
+
 procedure TestPointerDispatchSecondaryMiddleImmediate;
 var
   St: TExtraBtnState;
@@ -6775,5 +6869,6 @@ begin
   TestPointerDispatchImmediateFocusDrag;
   TestPointerDispatchSecondaryMiddleImmediate;
   TestStalePressFocus;
+  TestTrackpadScrollMultiplier;
   WriteLn('ALL LUNI TESTS PASSED');
 end.

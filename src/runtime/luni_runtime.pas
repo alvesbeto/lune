@@ -348,6 +348,7 @@ type
     FTouchMagnifyDeclined: Boolean;
     FTrackpadMagnifyOwnerId: string;
     FTrackpadMagnifyDeclined: Boolean;
+    FTrackpadScrollMultiplier: Single;
     FTouchVel: TVelocityTracker;
     FClickCount: LongWord;
     FLastClickTime: Double;
@@ -474,6 +475,7 @@ type
     function NodeInteractive(Idx: Integer): Boolean;
     function NodeLocalRect(Idx: Integer; out NX, NY, NW, NH: Single): Boolean;
     procedure ApplyTx(const Tx: TLuniTx);
+    procedure ApplyScrollWheel(X, Y, DeltaY: Single);
     procedure DispatchPress(Idx: Integer; PressX, PressY: Single;
       Button: TLuniPointerButton = pbPrimary);
     procedure DispatchDrag(Idx: Integer; const Phase: TLuniDragPhase; X, Y: Single;
@@ -550,6 +552,10 @@ type
     procedure CancelPointer;
     procedure Touch(ContactId: QWord; Phase: TLuniTouchPhase; X, Y: Single; ATime: Double = 0.0);
     procedure PointerWheel(X, Y, DeltaX, DeltaY: Single);
+    { Precise trackpad/touchpad pixels (Rune WheelEvent.precise). Scaled by TrackpadScrollMultiplier. }
+    procedure PointerWheelPrecise(X, Y, DeltaX, DeltaY: Single);
+    function TrackpadScrollMultiplier: Single;
+    procedure SetTrackpadScrollMultiplier(Multiplier: Single);
     { Handler-only touchscreen pan; never scrolls scroll views (Rune WheelEvent.touch). }
     procedure TouchWheel(X, Y, DeltaX, DeltaY: Single);
     { Trackpad / desktop phased rotation (Rune Runtime::rotate_event). }
@@ -787,6 +793,7 @@ begin
   PanChannelDisable(FPanChannel);
   RotateChannelDisable(FRotateChannel);
   FTouchWheelClaimed := False;
+  FTrackpadScrollMultiplier := 1.0;
   FTrackpadRotateOwnerIdx := -1;
   FTrackpadRotateDeclined := False;
   FTouchMagnifyOwnerId := '';
@@ -2932,6 +2939,8 @@ begin
   end;
   if Tx.UrgentFrame then
     FUrgentFramePending := True;
+  if Tx.HasTrackpadScrollMultiplier then
+    SetTrackpadScrollMultiplier(Tx.TrackpadScrollMultiplier);
   if TxSnaps(Tx) then
     FForceInstantCommit := True;
   if not Tx.LiveOnly then
@@ -5039,18 +5048,38 @@ begin
   DispatchTouchWheel(Idx, gpMoved, DeltaX, DeltaY, X, Y, False);
 end;
 
-procedure TLuniRuntime.PointerWheel(X, Y, DeltaX, DeltaY: Single);
+function NormalizeTrackpadScrollMultiplier(Multiplier: Single): Single;
+begin
+  if (not IsNan(Multiplier)) and (not IsInfinite(Multiplier)) and (Multiplier > 0.0) then
+    Result := Multiplier
+  else
+    Result := 1.0;
+end;
+
+function ScaleTrackpadDelta(V, Multiplier: Single): Single;
+var
+  S: Single;
+begin
+  S := V * Multiplier;
+  if IsNan(S) or IsInfinite(S) then
+    Result := V
+  else if S = 0.0 then
+    Result := 0.0
+  else
+    Result := S;
+end;
+
+procedure TLuniRuntime.ApplyScrollWheel(X, Y, DeltaY: Single);
 var
   HitIdx, SIdx: Integer;
   NewTarget: Single;
   Tx: TLuniTx;
 begin
   if Length(FNodes) = 0 then Exit;
-  if Abs(DeltaX) > 1e6 then ;
   HitIdx := HitTestInteractive(0, X, Y, 0.0, 0.0, 0.0, 0.0, FViewportW, FViewportH, HIT_SCROLL);
   if HitIdx < 0 then Exit;
   SIdx := FindScrollIndex(FNodes[HitIdx].StableId, True);
-  NewTarget := FScrolls[SIdx].TargetY - DeltaY * 32.0;
+  NewTarget := FScrolls[SIdx].TargetY - DeltaY;
   if NewTarget < 0.0 then NewTarget := 0.0
   else if NewTarget > FScrolls[SIdx].MaxY then NewTarget := FScrolls[SIdx].MaxY;
   FScrolls[SIdx].TargetY := NewTarget;
@@ -5061,6 +5090,37 @@ begin
     FNodes[HitIdx].OnScrollOffsetProc(FState, NewTarget, FScrolls[SIdx].MaxY, Tx);
     ApplyTx(Tx);
   end;
+end;
+
+function TLuniRuntime.TrackpadScrollMultiplier: Single;
+begin
+  Result := FTrackpadScrollMultiplier;
+end;
+
+procedure TLuniRuntime.SetTrackpadScrollMultiplier(Multiplier: Single);
+begin
+  FTrackpadScrollMultiplier := NormalizeTrackpadScrollMultiplier(Multiplier);
+end;
+
+procedure TLuniRuntime.PointerWheel(X, Y, DeltaX, DeltaY: Single);
+begin
+  if Abs(DeltaX) > 1e6 then ;
+  { Discrete mouse-wheel notches stay on the 32 px line and ignore the trackpad multiplier. }
+  ApplyScrollWheel(X, Y, DeltaY * 32.0);
+end;
+
+procedure TLuniRuntime.PointerWheelPrecise(X, Y, DeltaX, DeltaY: Single);
+var
+  M: Single;
+begin
+  M := FTrackpadScrollMultiplier;
+  if M <> 1.0 then
+  begin
+    DeltaX := ScaleTrackpadDelta(DeltaX, M);
+    DeltaY := ScaleTrackpadDelta(DeltaY, M);
+  end;
+  if Abs(DeltaX) > 1e6 then ;
+  ApplyScrollWheel(X, Y, DeltaY);
 end;
 
 procedure TLuniRuntime.CycleFocus(Reverse: Boolean);
